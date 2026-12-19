@@ -18,8 +18,21 @@ const targetConfig = path.join(targetDir, "config.sh");
 const launchScript = path.join(documentsDir, "kindle-dashboard-launch.sh");
 const launchLightScript = path.join(documentsDir, "kindle-dashboard-launch-light.sh");
 const launchDarkScript = path.join(documentsDir, "kindle-dashboard-launch-dark.sh");
-const cacheFile = path.join(documentsDir, "kindle-dashboard-data.json");
 const existingConfig = existsSync(targetConfig) ? readFileSync(targetConfig, "utf8") : "";
+
+if (!existingConfig && (dataUrl || eventsUrl || toggleUrl)) {
+  const endpoints = [dataUrl, eventsUrl, toggleUrl].map(value => {
+    if (!URL.canParse(value) || /[?#\s\\"]/.test(value)) throw new Error("Invalid dashboard endpoint.");
+    return new URL(value);
+  });
+  if (endpoints.some(url => url.protocol !== "https:" || url.origin !== endpoints[0].origin ||
+      url.username || url.password || url.search || url.hash)) {
+    throw new Error("Use one HTTPS origin and no credentials, query strings or fragments in dashboard URLs.");
+  }
+  if (![readToken, toggleToken].every(value => /^[a-zA-Z0-9._~+/=-]{1,158}$/.test(value)) || readToken === toggleToken) {
+    throw new Error("Set distinct read and toggle tokens before installing.");
+  }
+}
 
 if (!existsSync(archive)) {
   console.error(`Missing package: ${archive}`);
@@ -76,29 +89,14 @@ if (existingConfig) {
       'DASHBOARD_SLEEP_WINDOW="off"',
       'INVERT_IMAGES="0"',
       ""
-    ].join("\n")
+    ].join("\n"), { mode: 0o600 }
   );
   console.log(`Created dashboard config at ${targetConfig}`);
 }
 
-if (dataUrl) {
-  try {
-    const response = await fetch(dataUrl, {
-      headers: { ...(readToken ? { "X-Dashboard-Read-Token": readToken } : {}), ...(toggleToken ? { "X-Dashboard-Toggle-Token": toggleToken } : {}) }
-    });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    const payload = await response.text();
-    JSON.parse(payload);
-    writeFileSync(cacheFile, payload);
-    rmSync(path.join(documentsDir, "._kindle-dashboard-data.json"), { force: true });
-    console.log(`Seeded dashboard cache at ${cacheFile}`);
-  } catch (error) {
-    console.warn(`Could not seed dashboard cache: ${error.message}`);
-  }
-} else {
-  console.warn("Skipping cache seed because DASHBOARD_DATA_URL is not set.");
+// Remove only obsolete generated dashboard caches from previous installs.
+for (const name of ["kindle-dashboard-data.json", "kindle-dashboard-diagnose-data.json"]) {
+  for (const suffix of ["", ".tmp"]) rmSync(path.join(documentsDir, name + suffix), { force: true });
 }
 
 writeFileSync(
@@ -131,11 +129,7 @@ writeFileSync(
     "Diagnostic log on device:",
     "  /mnt/us/documents/kindle-dashboard-diagnose.log",
     "",
-    "Seeded/offline data cache:",
-    "  /mnt/us/documents/kindle-dashboard-data.json",
-    "",
-    "Data endpoint:",
-    dataUrl ? `  ${dataUrl}` : "  not seeded; set DASHBOARD_DATA_URL before install to seed the cache",
+    "The dashboard keeps its latest data in memory. Start with Wi-Fi enabled.",
     ""
   ].join("\n")
 );

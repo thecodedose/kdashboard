@@ -10,6 +10,10 @@
 #include <pthread.h>
 #include <sys/time.h>
 #include <time.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <sys/stat.h>
+extern char** environ;
 #include "narwal_client.hpp"
 #ifdef __linux__
 #include <linux/input.h>
@@ -23,7 +27,8 @@ namespace {
 const char* kDefaultUrl = "";
 const char* kDefaultEventsUrl = "";
 const char* kDefaultToggleUrl = "";
-const char* kDefaultCache = "/mnt/us/documents/kindle-dashboard-data.json";
+// Only the main UI thread reads and updates this in-memory snapshot.
+std::string dashboardCache;
 const char* kMealCoverPath = "/mnt/us/extensions/kindle-dashboard/assets/meal-planner-cover.pgm";
 const char* kMealCoverLocalPath = "kindle/kual/kindle-dashboard/assets/meal-planner-cover.pgm";
 const char* kProfileCardPath = "/mnt/us/extensions/kindle-dashboard/assets/profile-placeholder.pgm";
@@ -195,7 +200,6 @@ struct Options {
   char toggle_url[256];
   char read_token[160];
   char toggle_token[160];
-  char cache[256];
   char render_only[256];
   char orders_render[256];
   char view[32];
@@ -1136,7 +1140,7 @@ const unsigned char* loadCachedPgmPixels(const char* primary_path, const char* f
 
   const long long started = monotonicMs();
   unsigned char* pixels = loadPgmPixels(primary_path, fallback_path, width, height);
-  fprintf(stderr, "timing=image-load path=%s ok=%d ms=%lld\n", primary_path ? primary_path : "", pixels ? 1 : 0, monotonicMs() - started);
+  fprintf(stderr, "timing=image-load ok=%d ms=%lld\n", pixels ? 1 : 0, monotonicMs() - started);
   if (!pixels) return NULL;
   if (g_pgm_cache_count >= static_cast<int>(sizeof(g_pgm_cache) / sizeof(g_pgm_cache[0]))) return pixels;
 
@@ -1380,7 +1384,7 @@ void drawListCard(Canvas* canvas, int x, int y, int w, int h, const List* list, 
   addTouchRegion(card_rect, kTouchOpenList, list_index, -1, "", 0);
 
   const char* title = displayListTitleForIndex(list, list_index);
-  fprintf(stderr, "render=list-card-header index=%d title=%s rect=%d,%d,%d,%d\n", list_index, title, x, y, w, h);
+  fprintf(stderr, "render=list-card-header index=%d rect=%d,%d,%d,%d\n", list_index, x, y, w, h);
 
   if (h < 112) {
     drawTextCentered(canvas, x + w / 2, y + 14, w - 24, title, 4, 0);
@@ -2451,8 +2455,12 @@ int renderViaFbink(const Dashboard* dashboard, const char* status, const char* s
   }
 
   drawCurrentDashboard(&canvas, dashboard, status);
-  const char* path = "/tmp/kindle-dashboard-render.pgm";
+  char path[] = "/tmp/kindle-dashboard-render-XXXXXX";
+  int fd = mkstemp(path);
+  if (fd < 0) { free(canvas.pixels); return 0; }
+  close(fd);
   if (!writePgm(path, &canvas)) {
+    remove(path);
     free(canvas.pixels);
     fprintf(stderr, "render=fbink pgm_failed\n");
     return 0;
@@ -2468,6 +2476,7 @@ int renderViaFbink(const Dashboard* dashboard, const char* status, const char* s
   shellQuote(path, quoted_path, sizeof(quoted_path));
   snprintf(command, sizeof(command), "fbink -c -W GC16 -g file=%s,w=-1,h=-1,dither >/dev/null", quoted_path);
   const int status_code = system(command);
+  remove(path);
   if (status_code == 0) {
     fprintf(stderr, "render=fbink ok image=%s\n", path);
     return 1;
@@ -2478,69 +2487,18 @@ int renderViaFbink(const Dashboard* dashboard, const char* status, const char* s
 #endif
 }
 
-int fetchToCache(const char* url, const char* cache, const char* token, const char* read_token) {
+#include "dashboard_http.inc"
+
+bool fetchToCache(const char* url, const char* token, const char* read_token) {
   const long long started = monotonicMs();
-  char tmp[320];
-  snprintf(tmp, sizeof(tmp), "%s.tmp", cache);
-  char quoted_tmp[400];
-  char quoted_url[400];
-  char command[1800];
-  char read_header[220], quoted_read_header[460];
-  snprintf(read_header, sizeof(read_header), "X-Dashboard-Read-Token: %.150s", read_token ? read_token : "");
-  shellQuote(read_header, quoted_read_header, sizeof(quoted_read_header));
-  char header[220];
-  char quoted_header[300];
-  snprintf(header, sizeof(header), "X-Dashboard-Toggle-Token: %.150s", token ? token : "");
-  shellQuote(header, quoted_header, sizeof(quoted_header));
-  shellQuote(tmp, quoted_tmp, sizeof(quoted_tmp));
-  shellQuote(url, quoted_url, sizeof(quoted_url));
-
-  if (commandExists("curl")) {
-    snprintf(command, sizeof(command), "curl -fsSL --connect-timeout 20 --max-time 55 --max-filesize %ld -H %s -H %s -o %s %s", kMaxDashboardPayloadBytes, quoted_read_header, quoted_header, quoted_tmp, quoted_url);
-  } else if (commandExists("wget")) {
-    snprintf(command, sizeof(command), "wget -q -T 55 --header=%s --header=%s -O %s %s", quoted_read_header, quoted_header, quoted_tmp, quoted_url);
-  } else {
-    return 0;
-  }
-
-  if (system(command) != 0) {
-    remove(tmp);
-    fprintf(stderr, "timing=fetch ok=0 ms=%lld\n", monotonicMs() - started);
-    return 0;
-  }
-  if (rename(tmp, cache) != 0) {
-    remove(tmp);
-    fprintf(stderr, "timing=fetch ok=0 ms=%lld\n", monotonicMs() - started);
-    return 0;
-  }
-  char* payload_check = readFile(cache);
-  if (!payload_check) {
-    remove(cache);
-    fprintf(stderr, "timing=fetch ok=0 oversized_or_unreadable ms=%lld\n", monotonicMs() - started);
-    return 0;
-  }
-  free(payload_check);
-  fprintf(stderr, "timing=fetch ok=1 ms=%lld\n", monotonicMs() - started);
-  return 1;
-}
-
-int writeTextFileAtomic(const char* path, const char* data, size_t size) {
-  if (!path || !path[0] || !data) return 0;
-  char tmp[320];
-  snprintf(tmp, sizeof(tmp), "%s.tmp", path);
-  FILE* file = fopen(tmp, "wb");
-  if (!file) return 0;
-  const int ok = fwrite(data, 1, size, file) == size;
-  fclose(file);
-  if (!ok) {
-    remove(tmp);
-    return 0;
-  }
-  if (rename(tmp, path) != 0) {
-    remove(tmp);
-    return 0;
-  }
-  return 1;
+  DashboardRequest request;
+  std::string payload;
+  bool ok = request.start(url, read_token, *token ? token : nullptr, 55, kMaxDashboardPayloadBytes)
+    && request.read(payload, kMaxDashboardPayloadBytes)
+    && extractBool(payload.c_str(), nullptr, "ok", 0);
+  if (ok) dashboardCache.swap(payload);
+  fprintf(stderr, "timing=fetch ok=%d ms=%lld\n", ok, monotonicMs() - started);
+  return ok;
 }
 
 const char* findItemObjectById(const char* payload, const char* item_id, const char** object_end) {
@@ -2571,42 +2529,16 @@ const char* findItemObjectById(const char* payload, const char* item_id, const c
   return NULL;
 }
 
-int patchCachedItemDone(const char* cache, const char* item_id, int done) {
-  char* payload = readFile(cache);
-  if (!payload) return 0;
-
+int patchCachedItemDone(const char* item_id, int done) {
+  const char* payload = dashboardCache.c_str();
   const char* object_end = NULL;
   const char* object_start = findItemObjectById(payload, item_id, &object_end);
   const char* done_value = object_start ? findKeyInRange(object_start, object_end, "done") : NULL;
   if (!done_value || (strncmp(done_value, "true", 4) != 0 && strncmp(done_value, "false", 5) != 0)) {
-    free(payload);
     return 0;
   }
-
-  const char* replacement = done ? "true" : "false";
-  const size_t old_value_len = strncmp(done_value, "true", 4) == 0 ? 4 : 5;
-  const size_t replacement_len = strlen(replacement);
-  const size_t payload_len = strlen(payload);
-  const size_t prefix_len = static_cast<size_t>(done_value - payload);
-  const size_t suffix_offset = prefix_len + old_value_len;
-  const size_t suffix_len = payload_len - suffix_offset;
-  const size_t next_len = prefix_len + replacement_len + suffix_len;
-
-  char* next_payload = static_cast<char*>(malloc(next_len + 1));
-  if (!next_payload) {
-    free(payload);
-    return 0;
-  }
-  memcpy(next_payload, payload, prefix_len);
-  memcpy(next_payload + prefix_len, replacement, replacement_len);
-  memcpy(next_payload + prefix_len + replacement_len, payload + suffix_offset, suffix_len);
-  next_payload[next_len] = '\0';
-
-  const int ok = writeTextFileAtomic(cache, next_payload, next_len);
-  free(next_payload);
-  free(payload);
-  fprintf(stderr, "toggle=optimistic-cache ok=%d id=%s done=%d\n", ok, item_id, done);
-  return ok;
+  dashboardCache.replace(done_value - payload, *done_value == 't' ? 4 : 5, done ? "true" : "false");
+  return 1;
 }
 
 void buildDashboardUrl(const char* base_url, char* out, size_t out_size) {
@@ -2620,9 +2552,22 @@ void buildDashboardUrl(const char* base_url, char* out, size_t out_size) {
   snprintf(out, out_size, "%s%coffset=%d", base_url, separator, g_day_offset);
 }
 
+struct TogglePost {
+  std::string url, token, body;
+};
+
+void* sendToggle(void* raw) {
+  std::unique_ptr<TogglePost> post(static_cast<TogglePost*>(raw));
+  DashboardRequest request;
+  std::string response;
+  if (!request.start(post->url, nullptr, post->token.c_str(), 12, 65536, post->body.c_str())
+      || !request.read(response, 65536)) fprintf(stderr, "toggle=post-failed\n");
+  return nullptr;
+}
+
 int postToggleItemAsync(const char* toggle_url, const char* toggle_token, const char* item_id, int done) {
   if (!toggle_url || !toggle_url[0] || !toggle_token || !toggle_token[0] || !item_id || !item_id[0]) {
-    fprintf(stderr, "toggle=post-skipped missing_config id=%s\n", item_id ? item_id : "");
+    fprintf(stderr, "toggle=post-skipped missing_config\n");
     return 0;
   }
 
@@ -2630,33 +2575,14 @@ int postToggleItemAsync(const char* toggle_url, const char* toggle_token, const 
   jsonEscapeString(item_id, escaped_id, sizeof(escaped_id));
   char body[180];
   snprintf(body, sizeof(body), "{\"id\":\"%s\",\"done\":%s}", escaped_id, done ? "true" : "false");
-  char header[200];
-  snprintf(header, sizeof(header), "X-Dashboard-Toggle-Token: %.150s", toggle_token);
-
-  char quoted_body[240];
-  char quoted_header[260];
-  char quoted_url[400];
-  char command[900];
-  shellQuote(body, quoted_body, sizeof(quoted_body));
-  shellQuote(header, quoted_header, sizeof(quoted_header));
-  shellQuote(toggle_url, quoted_url, sizeof(quoted_url));
-  if (commandExists("curl")) {
-    snprintf(command, sizeof(command),
-             "curl -fsSL --connect-timeout 5 --max-time 12 -X POST -H 'Content-Type: application/json' -H %s -d %s %s >/dev/null 2>&1 &",
-             quoted_header, quoted_body, quoted_url);
-  } else if (commandExists("wget")) {
-    snprintf(command, sizeof(command),
-             "wget -q -T 12 --header='Content-Type: application/json' --header=%s --post-data=%s -O /dev/null %s >/dev/null 2>&1 &",
-             quoted_header, quoted_body, quoted_url);
-  } else {
-    fprintf(stderr, "toggle=post-skipped missing_http_client id=%s\n", item_id);
+  TogglePost* post = new TogglePost{toggle_url, toggle_token, body};
+  pthread_t thread;
+  if (pthread_create(&thread, nullptr, sendToggle, post) != 0) {
+    delete post;
     return 0;
   }
-
-  const int status = system(command);
-  if (status != 0) fprintf(stderr, "toggle=post-start-failed status=%d id=%s\n", status, item_id);
-  else fprintf(stderr, "toggle=post-background id=%s done=%d\n", item_id, done);
-  return status == 0;
+  pthread_detach(thread);
+  return 1;
 }
 
 #include "music_client.inc"
@@ -2885,8 +2811,8 @@ int handlePendingTouch(const Options* options) {
 
   if (action == kTouchToggleItem) {
     const int next_done = g_pending_item_done ? 0 : 1;
-    fprintf(stderr, "touch=toggle-list-item id=%s done=%d\n", g_pending_item_id, next_done);
-    patchCachedItemDone(options->cache, g_pending_item_id, next_done);
+    fprintf(stderr, "touch=toggle-list-item\n");
+    patchCachedItemDone(g_pending_item_id, next_done);
     postToggleItemAsync(options->toggle_url, options->toggle_token, g_pending_item_id, next_done);
     return 1;
   }
@@ -2999,12 +2925,7 @@ void* eventWatcherMain(void* raw) {
     return NULL;
   }
 
-  char quoted_url[400];
-  shellQuote(args->events_url, quoted_url, sizeof(quoted_url));
-  char header[220], quoted_header[460];
-  snprintf(header, sizeof(header), "X-Dashboard-Read-Token: %.150s", args->read_token);
-  shellQuote(header, quoted_header, sizeof(quoted_header));
-  fprintf(stderr, "events=watching %s\n", args->events_url);
+  fprintf(stderr, "events=watching\n");
 
   while (g_running) {
     if (inSleepWindow(args->sleep_start_minute, args->sleep_end_minute)) {
@@ -3013,17 +2934,15 @@ void* eventWatcherMain(void* raw) {
       continue;
     }
 
-    char command[1200];
-    snprintf(command, sizeof(command), "curl -fsSL --no-buffer --connect-timeout 20 --max-time 65 -H %s %s 2>/dev/null", quoted_header, quoted_url);
-    FILE* stream = popen(command, "r");
-    if (!stream) {
-      fprintf(stderr, "events=popen_failed\n");
+    DashboardRequest request;
+    if (!request.start(args->events_url, args->read_token, nullptr, 65, kMaxDashboardPayloadBytes)) {
+      fprintf(stderr, "events=request_failed\n");
       sleep(10);
       continue;
     }
 
     char line_buffer[512];
-    while (g_running && fgets(line_buffer, sizeof(line_buffer), stream)) {
+    while (g_running && fgets(line_buffer, sizeof(line_buffer), request.stream)) {
       if (inSleepWindow(args->sleep_start_minute, args->sleep_end_minute)) {
         fprintf(stderr, "events=quiet close_stream=1\n");
         break;
@@ -3036,7 +2955,7 @@ void* eventWatcherMain(void* raw) {
       }
     }
 
-    const int status = pclose(stream);
+    const int status = request.finish() ? 0 : 1;
     if (g_running) {
       fprintf(stderr, "events=reconnect status=%d\n", status);
       sleep(2);
@@ -3135,13 +3054,8 @@ void renderPayload(const char* payload, const char* status, const char* dump_pgm
 }
 
 int renderCachedPayload(const Options* options, const char* status) {
-  char* payload = readFile(options->cache);
-  if (!payload) {
-    fprintf(stderr, "render=cache-miss path=%s\n", options->cache);
-    return 0;
-  }
-  renderPayload(payload, status, options->dump_pgm, options->save_pgm, options->dump_width, options->dump_height);
-  free(payload);
+  if (dashboardCache.empty()) return 0;
+  renderPayload(dashboardCache.c_str(), status, options->dump_pgm, options->save_pgm, options->dump_width, options->dump_height);
   return 1;
 }
 
@@ -3211,7 +3125,6 @@ void initOptions(Options* options) {
   copyText(options->toggle_url, sizeof(options->toggle_url), kDefaultToggleUrl);
   options->read_token[0] = '\0';
   options->toggle_token[0] = '\0';
-  copyText(options->cache, sizeof(options->cache), kDefaultCache);
   options->render_only[0] = '\0';
   options->orders_render[0] = '\0';
   options->view[0] = '\0';
@@ -3226,15 +3139,20 @@ void initOptions(Options* options) {
   options->invert_images = 0;
 }
 
+bool readCredential(char* dest, size_t capacity) {
+  if (!fgets(dest, capacity, stdin)) return false;
+  char* end = strchr(dest, '\n');
+  if (!end) return false;
+  *end = '\0';
+  return !*dest || validDeviceToken(dest);
+}
+
 int parseOptions(int argc, char** argv, Options* options) {
   initOptions(options);
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "--url") == 0 && i + 1 < argc) copyText(options->url, sizeof(options->url), argv[++i]);
     else if (strcmp(argv[i], "--events-url") == 0 && i + 1 < argc) copyText(options->events_url, sizeof(options->events_url), argv[++i]);
     else if (strcmp(argv[i], "--toggle-url") == 0 && i + 1 < argc) copyText(options->toggle_url, sizeof(options->toggle_url), argv[++i]);
-    else if (strcmp(argv[i], "--read-token") == 0 && i + 1 < argc) copyText(options->read_token, sizeof(options->read_token), argv[++i]);
-    else if (strcmp(argv[i], "--toggle-token") == 0 && i + 1 < argc) copyText(options->toggle_token, sizeof(options->toggle_token), argv[++i]);
-    else if (strcmp(argv[i], "--cache") == 0 && i + 1 < argc) copyText(options->cache, sizeof(options->cache), argv[++i]);
     else if (strcmp(argv[i], "--interval") == 0 && i + 1 < argc) {
       options->interval = atoi(argv[++i]);
       if (options->interval < 5) options->interval = 5;
@@ -3261,7 +3179,8 @@ int parseOptions(int argc, char** argv, Options* options) {
     }
     else if (strcmp(argv[i], "--save-pgm") == 0 && i + 1 < argc) copyText(options->save_pgm, sizeof(options->save_pgm), argv[++i]);
     else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
-      printf("Usage: %s [--url URL] [--events-url URL] [--toggle-url URL] [--read-token TOKEN] [--toggle-token TOKEN] [--cache PATH] [--interval SECONDS] [--sleep-window HH:MM-HH:MM|off] [--once] [--invert-images]\n", argv[0]);
+      printf("Usage: %s [--url URL] [--events-url URL] [--toggle-url URL] [--interval SECONDS] [--sleep-window HH:MM-HH:MM|off] [--once] [--invert-images]\n", argv[0]);
+      printf("       Live mode reads the read and toggle tokens on separate lines from stdin.\n");
       printf("       %s --render PATH [--orders-render PATH] [--view orders|music|vacuum|note|calendar|recipe|meal-recipe|chores|grocery] [--dump-pgm PATH] [--dump-size WIDTHxHEIGHT] [--save-pgm PATH]\n", argv[0]);
       exit(0);
     } else {
@@ -3275,6 +3194,7 @@ int parseOptions(int argc, char** argv, Options* options) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  umask(0077);
   Options options;
   if (!parseOptions(argc, argv, &options)) return 1;
 
@@ -3294,6 +3214,23 @@ int main(int argc, char** argv) {
     renderPayload(payload, "fixture", options.dump_pgm, options.save_pgm, options.dump_width, options.dump_height);
     free(payload);
     return 0;
+  }
+
+  dashboardOrigin = httpsOrigin(options.url);
+  if (dashboardOrigin.empty()) { fprintf(stderr, "Expected an HTTPS dashboard URL\n"); return 1; }
+  const char* endpoints[] = {options.url, options.events_url, options.toggle_url,
+                             getenv("DASHBOARD_MUSIC_URL"), getenv("DASHBOARD_ORDERS_URL")};
+  for (const char* url : endpoints) {
+    if (url && *url && (httpsOrigin(url) != dashboardOrigin || strchr(url, '?'))) {
+      fprintf(stderr, "Use the same HTTPS origin and no query parameters for all endpoints\n");
+      return 1;
+    }
+  }
+  if (!readCredential(options.read_token, sizeof(options.read_token)) ||
+      !readCredential(options.toggle_token, sizeof(options.toggle_token)) ||
+      !options.read_token[0] || strcmp(options.read_token, options.toggle_token) == 0) {
+    fprintf(stderr, "Missing or invalid dashboard credentials\n");
+    return 1;
   }
 
   signal(SIGINT, handleSignal);
@@ -3359,7 +3296,7 @@ int main(int argc, char** argv) {
     }
     char dashboard_url[320];
     buildDashboardUrl(options.url, dashboard_url, sizeof(dashboard_url));
-    const int fetched = fetchToCache(dashboard_url, options.cache, options.toggle_token, options.read_token);
+    const int fetched = fetchToCache(dashboard_url, options.toggle_token, options.read_token);
     if (!renderCachedPayload(&options, fetched ? "live" : "cached/offline")) {
       char lines[kMaxRows][96];
       int count = 0;
@@ -3385,5 +3322,5 @@ int main(int argc, char** argv) {
   if (g_music_thread_started) pthread_join(g_music_thread, NULL);
   if (g_orders_thread_started) pthread_join(g_orders_thread, NULL);
   freePgmCache();
-  return 0;
+  return options.once && dashboardCache.empty() ? 1 : 0;
 }

@@ -282,8 +282,7 @@ function isAuthorizedDashboardRead(req: Request): boolean {
   const configuredToken = Deno.env.get("DASHBOARD_READ_TOKEN");
   const receivedToken =
     req.headers.get("x-dashboard-read-token") ||
-    bearerToken(req.headers.get("authorization")) ||
-    new URL(req.url).searchParams.get("read_token");
+    bearerToken(req.headers.get("authorization"));
   return Boolean(configuredToken && receivedToken) && receivedToken === configuredToken;
 }
 

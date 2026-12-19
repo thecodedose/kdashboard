@@ -8,7 +8,7 @@ ZIG_LDFLAGS ?= -static
 
 SRC := src/kindle_dashboard.cpp
 INFLATER := vendor/miniz/miniz_tinfl.c
-WIDGETS := src/dashboard_widgets.inc src/dashboard_vacuum.inc src/vacuum_views.inc src/music_state.inc src/music_views.inc src/music_client.inc src/orders_state.inc src/orders_views.inc src/orders_client.inc src/narwal_client.hpp $(INFLATER)
+WIDGETS := src/dashboard_http.inc src/dashboard_widgets.inc src/dashboard_vacuum.inc src/vacuum_views.inc src/music_state.inc src/music_views.inc src/music_client.inc src/orders_state.inc src/orders_views.inc src/orders_client.inc src/narwal_client.hpp $(INFLATER)
 MINIZ_FLAGS := -DMINIZ_NO_ARCHIVE_APIS -DMINIZ_NO_DEFLATE_APIS -DMINIZ_NO_ZLIB_APIS -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES
 BUILD_DIR := build
 TARGET := $(BUILD_DIR)/kindle-dashboard-local
@@ -167,6 +167,7 @@ check-orders: $(BUILD_DIR)/kindle-orders-test
 
 check: $(TARGET) check-widgets check-music check-orders check-narwal check-narwal-client check-narwal-map
 	$(TARGET) --render fixtures/dashboard-data.json
+	python3 ../../tests/test_dashboard_transport.py
 
 clean:
 	rm -rf $(BUILD_DIR)

@@ -33,6 +33,8 @@ for (const name of ["data", "events", "version"]) {
         assert.equal(response.status, 401);
         assert.doesNotMatch(await response.text(), /database|test-read|test-device/);
       }
+      const queryOnly = new Request("https://example.invalid/dashboard?read_token=test-read");
+      assert.equal((await handler(queryOnly)).status, 401);
       assert.equal((await handler(new Request("https://example.invalid/dashboard", { method: "OPTIONS" }))).status, 204);
     }
   });
@@ -74,6 +76,8 @@ test("native installer preserves existing device config and vacuum identity", ()
       writeFileSync(file, value);
     };
     write("volume/documents/.keep", "");
+    write("volume/documents/kindle-dashboard-data.json", "old private data");
+    write("volume/documents/kindle-dashboard-diagnose-data.json.tmp", "old diagnostics");
     write("volume/extensions/kindle-dashboard/config.sh", "# private device config\n");
     write("volume/extensions/kindle-dashboard/narwal-identity.txt", "test-identity\n");
     write("package/kindle-dashboard/bin/kindle-dashboard", "new binary\n");
@@ -85,6 +89,9 @@ test("native installer preserves existing device config and vacuum identity", ()
     execFileSync("tar", ["-C", path.join(root, "package"), "-czf", path.join(root, "kindle/native/build/kindle-dashboard-kual.tar.gz"), "kindle-dashboard"]);
     const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("DASHBOARD_")));
     execFileSync(process.execPath, ["scripts/install-kindle-native.mjs", path.join(root, "volume")], { cwd: root, env: environment, stdio: "pipe" });
+    for (const file of ["kindle-dashboard-data.json", "kindle-dashboard-diagnose-data.json.tmp"]) {
+      assert.throws(() => readFileSync(path.join(root, "volume/documents", file)), { code: "ENOENT" });
+    }
     const extension = path.join(root, "volume/extensions/kindle-dashboard");
     assert.equal(readFileSync(path.join(extension, "config.sh"), "utf8"), "# private device config\n");
     assert.equal(readFileSync(path.join(extension, "narwal-identity.txt"), "utf8"), "test-identity\n");

@@ -6,7 +6,6 @@ import hashlib
 import secrets
 import shutil
 import argparse
-import ipaddress
 import re
 
 root = Path(__file__).resolve().parents[1]
@@ -14,14 +13,12 @@ source = root / "kindle/native/build/spotify-direct/extension"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--volume", type=Path, default=Path("/Volumes/Kindle"))
 parser.add_argument("--speaker-mac", help="Address of your already paired Bluetooth speaker")
-parser.add_argument("--debug-host", help="Optional desktop IPv4 for diagnostics")
 args = parser.parse_args()
 volume = args.volume
 existing_speaker = volume / "extensions/kindle-spotify/private/speaker.mac"
 speaker = args.speaker_mac or (existing_speaker.read_text().strip() if existing_speaker.exists() else "")
 if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", speaker):
     parser.error("Supply --speaker-mac for your paired speaker on first installation.")
-debug_host = str(ipaddress.IPv4Address(args.debug_host)) if args.debug_host else None
 assert (volume / "documents").is_dir(), "Connect the Kindle by USB first."
 assert (source / "bin/soloist").is_file(), "Build the player first."
 key = (root / ".spotify/soloist.key").read_text().strip()
@@ -44,9 +41,6 @@ if not token_path.exists():
 token_path.chmod(0o600)
 (private / "control.token").write_bytes(token_path.read_bytes())
 (private / "control.token").chmod(0o600)
-if debug_host:
-    (private / "debug-host").write_text(debug_host)
-    (private / "debug-host").chmod(0o600)
 (private / "speaker.mac").write_text(speaker.upper() + "\n")
 (private / "speaker.mac").chmod(0o600)
 if not (private / "sink.mode").exists():

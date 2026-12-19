@@ -248,7 +248,7 @@ request.httpBody = try JSONEncoder().encode(payload)
 
 The Kindle fetches one compact JSON payload from a Supabase data endpoint.
 
-It renders the dashboard locally and caches the payload for offline use.
+It renders the dashboard locally and keeps the payload in memory during network outages.
 
 Relevant files:
 
@@ -293,10 +293,10 @@ Example response:
 }
 ```
 
-The native app fetches to a cache file first, then renders the cache:
+The native app keeps the last successful response in memory while running. It needs Wi-Fi on startup.
 
 ```cpp
-const int fetched = fetchToCache(dashboard_url, options.read_token, options.cache);
+const int fetched = fetchToCache(dashboard_url, options.toggle_token, options.read_token);
 renderCachedPayload(&options, fetched ? "live" : "cached/offline");
 ```
 
@@ -347,12 +347,12 @@ Code:
 [`postToggleItemAsync`](kindle/native/src/kindle_dashboard.cpp) in
 [`kindle/native/src/kindle_dashboard.cpp`](kindle/native/src/kindle_dashboard.cpp)
 
-Task toggles update the offline cache optimistically and post to Supabase:
+Task toggles update the in-memory cache optimistically and post to Supabase:
 
 ```cpp
 if (action == kTouchToggleItem) {
   const int next_done = g_pending_item_done ? 0 : 1;
-  patchCachedItemDone(options->cache, g_pending_item_id, next_done);
+  patchCachedItemDone(g_pending_item_id, next_done);
   postToggleItemAsync(options->toggle_url, options->toggle_token, g_pending_item_id, next_done);
   return 1;
 }
@@ -416,7 +416,7 @@ if (strncmp(line_buffer, "event: planner", 14) == 0) {
 
 The Kindle treats the SSE event as a refresh signal.
 
-It fetches the latest JSON payload, saves it to the offline cache, and
+It fetches the latest JSON payload, keeps it in memory, and
 re-renders the dashboard.
 
 If the network fails, it keeps rendering from the cached payload.
@@ -429,7 +429,7 @@ if (g_manual_fetch_refresh) {
   g_manual_fetch_refresh = 0;
 }
 
-const int fetched = fetchToCache(dashboard_url, options.read_token, options.cache);
+const int fetched = fetchToCache(dashboard_url, options.toggle_token, options.read_token);
 if (!renderCachedPayload(&options, fetched ? "live" : "cached/offline")) {
   addCardText(lines, &count, " Dashboard unavailable");
   addCardText(lines, &count, " Check Wi-Fi or refresh later");

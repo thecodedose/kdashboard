@@ -367,23 +367,9 @@ int main(int argc, char **argv) {
     int server = socket(AF_INET, SOCK_STREAM, 0), yes = 1;
     setsockopt(server, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
     struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(24880) };
-    addr.sin_addr.s_addr = htonl(getenv("SPOTIFY_DEBUG_LAN") ? INADDR_ANY : INADDR_LOOPBACK);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(server, (struct sockaddr *)&addr, sizeof(addr)) || listen(server, 4)) { perror("Control socket"); return 1; }
-    /* Discovery contains no credentials and exposes no control commands. */
-    int discovery = socket(AF_INET, SOCK_DGRAM, 0);
-    if (discovery >= 0 && bind(discovery, (struct sockaddr *)&addr, sizeof(addr))) {
-        close(discovery); discovery = -1;
-    }
     for (;;) {
-        struct pollfd ready[2] = {{server, POLLIN, 0}, {discovery, POLLIN, 0}};
-        if (poll(ready, discovery >= 0 ? 2 : 1, -1) < 0) continue;
-        if (discovery >= 0 && (ready[1].revents & POLLIN)) {
-            struct sockaddr_in peer; socklen_t length = sizeof(peer); char query[64];
-            ssize_t count = recvfrom(discovery, query, sizeof(query), 0, (struct sockaddr *)&peer, &length);
-            if (count == 17 && !memcmp(query, "KINDLE_SPOTIFY/1?", 17))
-                sendto(discovery, "KINDLE_SPOTIFY/1!", 17, 0, (struct sockaddr *)&peer, length);
-        }
-        if (!(ready[0].revents & POLLIN)) continue;
         int fd = accept(server, NULL, NULL);
         if (fd < 0) { if (errno == EINTR) continue; return 1; }
         struct timeval timeout = { 3, 0 };

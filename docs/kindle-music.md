@@ -42,18 +42,32 @@ Hardware support must be checked on your device.
 
    Replace the example address with your paired speaker's address. Subsequent
    installs preserve the saved address if the option is omitted. No pairing is
-   created by the installer. An optional `--debug-host` accepts your desktop IPv4.
+   created by the installer.
 4. Eject the Kindle, keep Wi-Fi on, and open KUAL → Kindle Spotify → Start.
    The dashboard launchers also start the optional player when installed.
 5. Authorize the player using its own login flow. Set `SPOTIFY_DEVICE_NAME` to its
    displayed device name for widget control.
 
 The installer preserves private session data, generates a local control token,
-and stores speaker/debug settings in the device's private folder. Updates must
+and stores speaker settings in the device's private folder. Updates must
 preserve that folder. The runtime and player binary are built locally rather than
 committed. Refresh the download manifest when replacing an expired player build.
 
-Diagnostic commands use `python3 scripts/kindle-spotify-control.py --help`.
-Device logs can contain listening history or network information; keep them local.
-`npm run check` includes mocked Web API and native view tests. The control-service
-and PCM-mixer integration tests require Linux and skip on other hosts.
+### Private diagnostics
+
+The control service listens only on the Kindle loopback interface. To use
+diagnostics from a computer with trusted SSH access to the Kindle, open a
+local tunnel and keep it running. Verify the Kindle host key first.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:24880:127.0.0.1:24880 user@kindle-host
+```
+
+Run `python3 scripts/kindle-spotify-control.py health` in another terminal.
+Close the tunnel after use. Direct LAN diagnostics and the old debug-host
+setting are disabled. Rebuild and reinstall the player, then restart it to
+apply this change. Normal Spotify Connect discovery still uses Wi-Fi.
+
+Device logs can contain listening history or network information. Keep them local.
+`npm run check` includes mocked Web API and native view tests. The player port
+ownership and PCM mixer tests require Linux.

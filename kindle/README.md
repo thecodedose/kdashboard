@@ -73,13 +73,11 @@ KUAL menu actions:
 - `Refresh Once (Dark)`: temporarily wakes the display, enables Wi-Fi, fetches, and renders one update for Kindle dark mode.
 - `Stop Dashboard`: kills the native process and restores normal sleep behavior.
 
-The native app caches the latest successful payload at:
-
-```text
-/mnt/us/documents/kindle-dashboard-data.json
-```
-
-If Wi-Fi is unavailable, it renders cached data with a `cached/offline` status line.
+The native app requires HTTPS-capable curl 7.43 or newer. It keeps the latest
+successful payload in memory during Wi-Fi outages. A restart or Refresh Once
+needs a fresh connection. Only Render Proof or an explicit `SAVE_PGM` setting
+saves a screenshot. See the [upgrade notes](../docs/INSTALL_FOR_USERS.md#5-launch-on-kindle)
+for removing legacy files.
 
 Always-on defaults can be overridden before launching:
 
@@ -142,7 +140,6 @@ mntroot ro
 ## Notes
 
 - KUAL support varies by Kindle model and firmware.
-- The native app needs Wi-Fi for fresh data but can render its cached payload offline.
 - The default native profile keeps the Kindle awake, refreshes hourly, and does not use an overnight quiet window.
 - Keeping Wi-Fi and a refresh process running will still use more battery than a static screensaver-style dashboard.
 - If boot autostart is too aggressive, launch the native dashboard manually from KUAL.

@@ -1,6 +1,5 @@
 #!/bin/sh
 # App-specific, runtime-only firewall exceptions. No default policy changes.
-BASE=/mnt/us/extensions/kindle-spotify
 RUN=/var/tmp/kindle-spotify
 CHAIN=KD_SPOTIFY
 if [ "${1:-}" = stop ]; then
@@ -23,11 +22,3 @@ for PORT in $("$RUN/spotify-control" --ports); do
     [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || continue
     iptables -A "$CHAIN" -s "$CIDR" -p tcp --dport "$PORT" -j ACCEPT
 done
-# Development controls accept the configured debug host only, and still require a private token.
-if [ -r "$BASE/private/debug-host" ]; then
-    DEBUG_HOST=$(cat "$BASE/private/debug-host")
-    case "$DEBUG_HOST" in ''|*[!0-9.]*) ;; *)
-        iptables -A "$CHAIN" -s "$DEBUG_HOST/32" -p tcp --dport 24880 -j ACCEPT
-        iptables -A "$CHAIN" -s "$DEBUG_HOST/32" -p udp --dport 24880 -j ACCEPT ;;
-    esac
-fi

@@ -31,18 +31,10 @@ bool parseOrders(const char* json, OrdersSnapshot* snapshot) {
   return true;
 }
 bool requestOrders(OrdersSnapshot* result) {
-  char url[2100], header[200], quoted_header[850], command[3300];
-  shellQuote(g_orders_url, url, sizeof(url));
-  snprintf(header, sizeof(header), "X-Dashboard-Toggle-Token: %s", g_orders_token);
-  shellQuote(header, quoted_header, sizeof(quoted_header));
-  snprintf(command, sizeof(command), "curl -fsS --connect-timeout 5 --max-time 20 --max-filesize 65536 -H %s -- %s 2>/dev/null", quoted_header, url);
-  FILE* pipe = popen(command, "r");
-  if (!pipe) return false;
-  char payload[65537];
-  const size_t count = fread(payload, 1, sizeof(payload) - 1, pipe);
-  const int overflow = count == sizeof(payload) - 1 ? fgetc(pipe) : EOF;
-  const int status = pclose(pipe); payload[count] = '\0';
-  return status == 0 && overflow == EOF && parseOrders(payload, result);
+  DashboardRequest request;
+  std::string payload;
+  return request.start(g_orders_url, nullptr, g_orders_token, 20, 65536)
+      && request.read(payload, 65536) && parseOrders(payload.c_str(), result);
 }
 void* ordersWorkerMain(void*) {
   time_t next = 0;

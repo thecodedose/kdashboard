@@ -34,25 +34,13 @@ bool parseMusic(const char* json, MusicSnapshot* music) {
 }
 
 bool requestMusic(const char* action, const char* playlist, MusicSnapshot* result) {
-  char url[1100], header[400], quoted_header[850], body[160], quoted_body[350], command[2600];
-  shellQuote(g_music_url, url, sizeof(url));
-  snprintf(header, sizeof(header), "X-Dashboard-Toggle-Token: %s", g_music_token);
-  shellQuote(header, quoted_header, sizeof(quoted_header));
+  char body[160];
   snprintf(body, sizeof(body), "{\"action\":\"%s\",\"playlist_id\":\"%s\"}", action, playlist);
-  shellQuote(body, quoted_body, sizeof(quoted_body));
-  const bool mutation = strcmp(action, "refresh") != 0;
-  snprintf(command, sizeof(command),
-    "curl -fsS --connect-timeout 5 --max-time 40 --max-filesize 65536 -H %s %s %s %s %s 2>/dev/null",
-    quoted_header, mutation ? "-X POST -H 'Content-Type: application/json' --data" : "",
-    mutation ? quoted_body : "", "--", url);
-  FILE* pipe = popen(command, "r");
-  if (!pipe) return false;
-  char payload[65537];
-  size_t count = fread(payload, 1, sizeof(payload) - 1, pipe);
-  const int overflow = count == sizeof(payload) - 1 ? fgetc(pipe) : EOF;
-  int status = pclose(pipe);
-  payload[count] = '\0';
-  return status == 0 && overflow == EOF && parseMusic(payload, result);
+  const char* data = strcmp(action, "refresh") == 0 ? nullptr : body;
+  DashboardRequest request;
+  std::string payload;
+  return request.start(g_music_url, nullptr, g_music_token, 40, 65536, data)
+      && request.read(payload, 65536) && parseMusic(payload.c_str(), result);
 }
 
 void* musicWorkerMain(void*) {

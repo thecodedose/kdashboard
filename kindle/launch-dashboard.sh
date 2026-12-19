@@ -1,10 +1,19 @@
 #!/bin/sh
+umask 077
 
 # Kindle-side launcher for the native planner dashboard.
 # Copy this file to /mnt/us/documents/kindle-dashboard-launch.sh and make it executable.
 
 CONFIG="${DASHBOARD_CONFIG:-/mnt/us/extensions/kindle-dashboard/config.sh}"
 [ -f "$CONFIG" ] && . "$CONFIG"
+
+# Pass credentials only to the native app on stdin. Keep child environments clean.
+read_secret="${DASHBOARD_READ_TOKEN:-}"
+device_secret="${DASHBOARD_TOGGLE_TOKEN:-}"
+unset DASHBOARD_READ_TOKEN DASHBOARD_TOGGLE_TOKEN
+case "${DASHBOARD_DATA_URL:-}${DASHBOARD_EVENTS_URL:-}${DASHBOARD_TOGGLE_URL:-}" in
+  *'?'*) echo "Remove query parameters from dashboard URLs" >&2; exit 1 ;;
+esac
 
 # Reuse the verified direct-vacuum setup; explicit dashboard config wins.
 if [ -z "${NARWAL_HOST:-}" ] && [ -f /mnt/us/extensions/narwal-probe/config.sh ]; then
@@ -19,14 +28,10 @@ export DASHBOARD_ORDERS_URL
 DASHBOARD_DATA_URL="${DASHBOARD_DATA_URL:-}"
 DASHBOARD_EVENTS_URL="${DASHBOARD_EVENTS_URL:-}"
 DASHBOARD_TOGGLE_URL="${DASHBOARD_TOGGLE_URL:-}"
-DASHBOARD_READ_TOKEN="${DASHBOARD_READ_TOKEN:-}"
-DASHBOARD_TOGGLE_TOKEN="${DASHBOARD_TOGGLE_TOKEN:-}"
 DASHBOARD_BROWSER_URL="${DASHBOARD_BROWSER_URL:-}"
 NATIVE_APP="${NATIVE_APP:-/mnt/us/extensions/kindle-dashboard/bin/kindle-dashboard}"
 RUN_APP="${RUN_APP:-/tmp/kindle-dashboard-native}"
-CACHE="${CACHE:-/mnt/us/documents/kindle-dashboard-data.json}"
 LOG="${LOG:-/mnt/us/documents/kindle-dashboard-native.log}"
-SAVE_PGM="${SAVE_PGM:-}"
 export SAVE_PGM
 INTERVAL="${INTERVAL:-3600}"
 DASHBOARD_KEEP_AWAKE="${DASHBOARD_KEEP_AWAKE:-1}"
@@ -87,9 +92,10 @@ if [ -x "$NATIVE_APP" ]; then
   chmod 755 "$RUN_APP" >> "$LOG" 2>&1
   image_args=""
   [ "$INVERT_IMAGES" = "1" ] && image_args="--invert-images"
-  save_args=""
-  [ -n "$SAVE_PGM" ] && save_args="--save-pgm $SAVE_PGM"
-  exec "$RUN_APP" --url "$DASHBOARD_DATA_URL" --events-url "$DASHBOARD_EVENTS_URL" --toggle-url "$DASHBOARD_TOGGLE_URL" --read-token "$DASHBOARD_READ_TOKEN" --toggle-token "$DASHBOARD_TOGGLE_TOKEN" --cache "$CACHE" --interval "$INTERVAL" --sleep-window "$DASHBOARD_SLEEP_WINDOW" $image_args $save_args >> "$LOG" 2>&1
+  exec "$RUN_APP" --url "$DASHBOARD_DATA_URL" --events-url "$DASHBOARD_EVENTS_URL" --toggle-url "$DASHBOARD_TOGGLE_URL" --interval "$INTERVAL" --sleep-window "$DASHBOARD_SLEEP_WINDOW" $image_args >> "$LOG" 2>&1 <<CREDENTIALS
+$read_secret
+$device_secret
+CREDENTIALS
 fi
 
 if [ -x "$SHORTCUT_BROWSER" ]; then

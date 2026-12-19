@@ -154,7 +154,7 @@ export default async function(req: Request): Promise<Response> {
     if (deviceToken && req.headers.get("x-dashboard-toggle-token") === deviceToken) {
       const url = new URL(`${requiredEnv("SUPABASE_URL")}/functions/v1/kindle-dashboard-widgets`);
       url.searchParams.set("date", requestedDate);
-      const response = await fetch(url, { headers: { "x-dashboard-toggle-token": deviceToken }, signal: AbortSignal.timeout(40000) });
+      const response = await fetch(url, { redirect: "error", headers: { "x-dashboard-toggle-token": deviceToken }, signal: AbortSignal.timeout(40000) });
       if (!response.ok) throw new Error("Private widgets are temporarily unavailable");
       const widgets = await response.json();
       return jsonResponse({ ...payload, quick_note: widgets.quick_note, calendar: widgets.calendar,
@@ -514,8 +514,7 @@ function isAuthorizedDashboardRead(req: Request): boolean {
   const configuredToken = Deno.env.get("DASHBOARD_READ_TOKEN");
   const receivedToken =
     req.headers.get("x-dashboard-read-token") ||
-    bearerToken(req.headers.get("authorization")) ||
-    new URL(req.url).searchParams.get("read_token");
+    bearerToken(req.headers.get("authorization"));
   return Boolean(configuredToken && receivedToken) && receivedToken === configuredToken;
 }
 

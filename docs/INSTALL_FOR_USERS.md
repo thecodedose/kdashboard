@@ -8,7 +8,7 @@ If you want a coding assistant to walk through this with you, start with
 
 ## What You Need
 
-- A jailbroken Kindle with KUAL installed.
+- A jailbroken Kindle with KUAL and HTTPS-capable curl 7.43 or newer installed.
 - A Mac/Linux machine with Node.js 20.12+ and npm.
 - A Supabase account.
 - A Telegram bot token from BotFather.
@@ -290,7 +290,10 @@ INVERT_IMAGES="0"
 
 Copy only `DASHBOARD_READ_TOKEN` and `DASHBOARD_TOGGLE_TOKEN` from your
 `.dashboard/<project-ref>.env` into the device config. Keep both private.
-Use the same Supabase host for JSON, events and toggles.
+Use the same HTTPS origin for all endpoints, including Music and Orders. Use
+direct URLs without query parameters or redirects. Send the read credential in
+`X-Dashboard-Read-Token` or the Authorization Bearer header. If you previously
+put a token in a URL, rotate it and update both the backend and the device.
 
 When using the installer on a new device, export the three URL variables and
 both dashboard tokens in the shell before running `npm run native:install`.
@@ -311,8 +314,15 @@ Useful Kindle-side files:
 ```text
 /mnt/us/documents/kindle-dashboard-native.log
 /mnt/us/documents/kindle-dashboard-diagnose.log
-/mnt/us/documents/kindle-dashboard-data.json
 ```
+
+The dashboard keeps data in memory while running. Start with Wi-Fi enabled.
+The installer removes obsolete dashboard JSON caches. For manual upgrades,
+remove `kindle-dashboard-data.json`, `kindle-dashboard-diagnose-data.json` and
+their `.tmp` files from the Kindle documents directory. Review old diagnostic
+logs and `kindle-dashboard-last-render.pgm` for private data before sharing or
+retiring the device. Render Proof still saves a screenshot on explicit request.
+Keep the device and its USB storage private because `config.sh` contains both tokens.
 
 The native app uses an always-on profile: hourly auto-refresh, manual KUAL
 refresh on demand, and no overnight quiet mode by default. For optional

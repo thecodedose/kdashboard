@@ -40,7 +40,7 @@ lipc-set-prop com.lab126.cmd wirelessEnable 1 >/dev/null 2>&1 || true
 lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
 # Keep the native Kindle Bluetooth service in charge of pairing.
 lipc-set-prop -s com.lab126.btfd BTenable 0:1 >/dev/null 2>&1 || true
-SPOTIFY_DEBUG_LAN=1 nohup /bin/sh "$BASE/daemon.sh" </dev/null >"$RUN/supervisor.log" 2>&1 &
+nohup /bin/sh "$BASE/daemon.sh" </dev/null >"$RUN/supervisor.log" 2>&1 &
 echo "$!" > "$RUN/supervisor.pid"
 echo "Supervisor pid=$!"
 sleep 2

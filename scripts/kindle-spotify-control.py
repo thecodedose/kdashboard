@@ -1,41 +1,20 @@
 #!/usr/bin/env python3
-"""Control the prototype's authenticated, fixed-command diagnostic interface."""
+"""Control Kindle Spotify through an SSH tunnel on 127.0.0.1:24880."""
 import argparse
-import ipaddress
+from http.client import HTTPConnection
 from pathlib import Path
-import socket
 import sys
-import time
-import urllib.error
-import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def discover(timeout=8):
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-        udp.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        udp.settimeout(1)
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            udp.sendto(b"KINDLE_SPOTIFY/1?", ("255.255.255.255", 24880))
-            try:
-                message, peer = udp.recvfrom(64)
-            except socket.timeout:
-                continue
-            if message == b"KINDLE_SPOTIFY/1!":
-                return peer[0]
-    raise RuntimeError("Kindle player not found. Start it in KUAL with USB unplugged.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["health", "status", "now", "log", "sink-log", "supervisor-log", "mixer-log", "metrics", "audio-status", "audio-focus", "audio-volume", "reconnect-speaker", "tone", "native-tone", "sink-mode", "play", "pause", "next", "previous", "restart", "shutdown", "volume", "playlist"])
     parser.add_argument("value", nargs="?")
-    parser.add_argument("--host")
     parser.add_argument("--tail", type=int, default=60)
     args = parser.parse_args()
-    host = str(ipaddress.IPv4Address(args.host or discover()))
+    host = "127.0.0.1"
     path = "/" + args.command
     if args.command in {"sink-mode", "native-tone"}:
         allowed = {"clocked", "unclocked", "kinamp", "kinamp-clocked"} if args.command == "sink-mode" else {"clocked", "unclocked"}
@@ -52,13 +31,14 @@ def main():
         path += "/" + args.value
     token = (ROOT / ".spotify/kindle-direct-token").read_text().strip()
     method = "GET" if args.command in {"health", "status", "now", "log", "sink-log", "supervisor-log", "mixer-log", "metrics", "audio-status"} else "POST"
-    request = urllib.request.Request("http://" + host + ":24880" + path,
-                                     headers={"X-Dashboard-Toggle-Token": token}, method=method)
+    # The SSH tunnel terminates on loopback. Never use proxies or follow redirects.
+    connection = HTTPConnection(host, 24880, timeout=10)
     try:
-        response = urllib.request.urlopen(request, timeout=10)
-    except urllib.error.HTTPError as error:
-        response = error
-    body = response.read(65536).decode(errors="replace")
+        connection.request(method, path, headers={"X-Dashboard-Toggle-Token": token})
+        response = connection.getresponse()
+        body = response.read(65536).decode(errors="replace").replace(token, "[PRIVATE TOKEN]")
+    finally:
+        connection.close()
     key_file = ROOT / ".spotify/soloist.key"
     if key_file.exists():
         key = key_file.read_text().strip()
@@ -68,7 +48,7 @@ def main():
         body = "\n".join(body.splitlines()[-max(1, args.tail):])
     print("Kindle:", host)
     print(body.strip())
-    return 0 if response.status < 400 else 1
+    return 0 if 200 <= response.status < 300 else 1
 
 
 if __name__ == "__main__":
