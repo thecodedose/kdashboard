@@ -6,7 +6,7 @@ import ts from "typescript";
 
 function harness({ connected = true, events = [], failToken = false, pages } = {}) {
   const calls = [], writes = [];
-  const environment = { DASHBOARD_TIMEZONE: "Asia/Kolkata", DASHBOARD_READ_TOKEN: "read-token", DASHBOARD_TOGGLE_TOKEN: "device-token", INSFORGE_BASE_URL: "https://example.invalid", INSFORGE_API_KEY: "admin-key", ...(connected ? { GOOGLE_CALENDAR_REFRESH_TOKEN: "refresh-secret", GOOGLE_CALENDAR_CLIENT_ID: "client", GOOGLE_CALENDAR_CLIENT_SECRET: "client-secret" } : {}) };
+  const environment = { DASHBOARD_TIMEZONE: "Asia/Kolkata", DASHBOARD_READ_TOKEN: "read-token", DASHBOARD_TOGGLE_TOKEN: "device-token", SUPABASE_URL: "https://example.invalid", ...(connected ? { GOOGLE_CALENDAR_REFRESH_TOKEN: "refresh-secret", GOOGLE_CALENDAR_CLIENT_ID: "client", GOOGLE_CALENDAR_CLIENT_SECRET: "client-secret" } : {}) };
   const source = ts.transpileModule(readFileSync("functions/kindle-dashboard-widgets.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const exports = {};
   vm.runInNewContext(source, { exports, require: () => ({ createAdminClient() { return { database: { from(table) {
@@ -73,12 +73,12 @@ test("invalid calendar dates fail before calling Google", async () => {
 
 test("dashboard reads require a read token and private widgets require the device token", async () => {
   const exports = {}; let privateReads = 0;
-  const environment = { DASHBOARD_TIMEZONE: "Asia/Kolkata", DASHBOARD_READ_TOKEN: "read-token", DASHBOARD_TOGGLE_TOKEN: "device-token", INSFORGE_BASE_URL: "https://example.invalid", INSFORGE_API_KEY: "admin-key" };
+  const environment = { DASHBOARD_TIMEZONE: "Asia/Kolkata", DASHBOARD_READ_TOKEN: "read-token", DASHBOARD_TOGGLE_TOKEN: "device-token", SUPABASE_URL: "https://example.invalid" };
   const source = ts.transpileModule(readFileSync("functions/kindle-dashboard-data.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, { exports, require: () => ({ createAdminClient() { return { database: { from() {
     const query = { select() { return this; }, in() { return this; }, eq() { return this; }, order() { return this; }, limit() { return this; }, then(resolve) { return Promise.resolve({ data: [], error: null }).then(resolve); } }; return query;
   } } }; } }), Deno: { env: { get: key => environment[key] } }, Request, Response, URL, URLSearchParams, AbortSignal, Date, Intl, performance, console: { log() {} },
-    async fetch(url, options) { privateReads++; assert.equal(options.headers["x-dashboard-toggle-token"], "device-token"); return Response.json({ quick_note: { text: "Private message" }, calendar: { status: "connected", events: [] } }); }
+    async fetch(url, options) { privateReads++; assert.equal(url.pathname, "/functions/v1/kindle-dashboard-widgets"); assert.equal(options.headers["x-dashboard-toggle-token"], "device-token"); return Response.json({ quick_note: { text: "Private message" }, calendar: { status: "connected", events: [] } }); }
   });
   for (const headers of [{}, { "x-dashboard-read-token": "wrong" }, { "x-dashboard-toggle-token": "device-token" }]) {
     const response = await exports.default(new Request("https://example.invalid/data", { headers }));

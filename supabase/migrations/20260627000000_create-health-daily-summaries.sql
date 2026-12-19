@@ -21,4 +21,8 @@ DROP TRIGGER IF EXISTS health_daily_summaries_updated_at ON health_daily_summari
 CREATE TRIGGER health_daily_summaries_updated_at
   BEFORE UPDATE ON health_daily_summaries
   FOR EACH ROW
-  EXECUTE FUNCTION system.update_updated_at();
+  EXECUTE FUNCTION public.kindle_updated_at();
+
+ALTER TABLE public.health_daily_summaries ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.health_daily_summaries FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.health_daily_summaries TO service_role;

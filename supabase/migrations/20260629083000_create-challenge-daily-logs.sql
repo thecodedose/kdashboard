@@ -11,4 +11,8 @@ DROP TRIGGER IF EXISTS challenge_daily_logs_updated_at ON challenge_daily_logs;
 CREATE TRIGGER challenge_daily_logs_updated_at
   BEFORE UPDATE ON challenge_daily_logs
   FOR EACH ROW
-  EXECUTE FUNCTION system.update_updated_at();
+  EXECUTE FUNCTION public.kindle_updated_at();
+
+ALTER TABLE public.challenge_daily_logs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.challenge_daily_logs FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.challenge_daily_logs TO service_role;

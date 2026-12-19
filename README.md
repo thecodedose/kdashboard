@@ -11,8 +11,8 @@ are bundled. `npm run check` runs the backend and native regression suite.
 ## Requirements
 
 - A jailbroken Kindle with KUAL installed for the native dashboard.
-- Node.js 20+ and npm for scripts, checks, and backend bootstrapping.
-- An InsForge account for the database, edge functions, and secrets.
+- Node.js 20.12+ and npm for scripts, checks, and backend bootstrapping.
+- A Supabase account for the database, edge functions, and secrets.
 - A Telegram bot token from BotFather for chat-based planner updates.
 - Optional: an OpenAI API key for natural-language message parsing. Without
   it, the webhook uses the built-in command parser.
@@ -22,9 +22,8 @@ are bundled. `npm run check` runs the backend and native regression suite.
 
 ## Setup Instructions
 
-This repo can be published as a bring-your-own-backend kit. Each owner runs
-their own InsForge project, Telegram bot, and KUAL package config instead of
-connecting to this checkout's production backend.
+Create a dedicated Supabase project for your Kindle. The setup script creates the tables, generates your device tokens
+and deploys the Edge Functions to the project you link.
 
 Start with [docs/INSTALL_FOR_USERS.md](docs/INSTALL_FOR_USERS.md).
 
@@ -33,11 +32,10 @@ If you are using a coding assistant for setup, use
 
 ## Project Structure
 
-- `functions/`: InsForge edge functions for dashboard JSON, live events,
+- `functions/`: Supabase edge functions for dashboard JSON, live events,
   item toggles, Telegram parsing/actions, version checks, and Health Sync
   uploads.
-- `migrations/`: Postgres schema and optional sample-data migrations used by
-  the bring-your-own-backend setup.
+- `supabase/`: Edge entry points, Postgres migrations and optional sample recipes.
 - `kindle/native/`: Native C++ e-ink dashboard renderer, local render check,
   and KUAL package build targets.
 - `kindle/kual/kindle-dashboard/`: KUAL extension files, shell launchers,
@@ -46,7 +44,7 @@ If you are using a coding assistant for setup, use
   shortcuts and native install helpers.
 - `ios/HealthSyncCompanion/`: Optional iOS app that reads Apple Health daily
   aggregates and posts them to the `health-sync` function.
-- `scripts/`: Setup and maintenance helpers for InsForge bootstrapping,
+- `scripts/`: Setup and maintenance helpers for Supabase bootstrapping,
   Telegram webhook configuration, Kindle native install, and Kindle proof
   checks.
 - `docs/`: Human and coding-assistant setup guides.
@@ -57,7 +55,7 @@ If you are using a coding assistant for setup, use
 
 **Renderer:** Native C++ app
 
-**Backend:** InsForge
+**Backend:** Supabase
 
 **Inputs:** Telegram bot, optional iOS HealthKit or Google Health, Google Calendar,
 Spotify, local vacuum telemetry, and owner-synced delivery summaries
@@ -70,9 +68,9 @@ Code entry points:
 - Owner config template:
   [`kindle/kual/kindle-dashboard/config.sh.example`](kindle/kual/kindle-dashboard/config.sh.example)
 
-### Backend Spine
+### Backend
 
-InsForge handles the cloud layer:
+Supabase handles the cloud layer:
 
 **Postgres Database:** chores, groceries, recipes, meal plans, health summaries,
 challenge logs, quick notes, and delivery summaries
@@ -83,11 +81,11 @@ toggle Kindle tasks, SSE live events
 Relevant files:
 
 - Schema:
-  [`migrations/001_planner_lists.sql`](migrations/001_planner_lists.sql),
-  [`migrations/20260627000000_create-health-daily-summaries.sql`](migrations/20260627000000_create-health-daily-summaries.sql),
-  [`migrations/20260629052000_create-recipes.sql`](migrations/20260629052000_create-recipes.sql),
-  [`migrations/20260629083000_create-challenge-daily-logs.sql`](migrations/20260629083000_create-challenge-daily-logs.sql),
-  [`migrations/20260629162000_create-meal-plan-entries.sql`](migrations/20260629162000_create-meal-plan-entries.sql)
+  [`supabase/migrations/20260626000000_planner_lists.sql`](supabase/migrations/20260626000000_planner_lists.sql),
+  [`supabase/migrations/20260627000000_create-health-daily-summaries.sql`](supabase/migrations/20260627000000_create-health-daily-summaries.sql),
+  [`supabase/migrations/20260629052000_create-recipes.sql`](supabase/migrations/20260629052000_create-recipes.sql),
+  [`supabase/migrations/20260629083000_create-challenge-daily-logs.sql`](supabase/migrations/20260629083000_create-challenge-daily-logs.sql),
+  [`supabase/migrations/20260629162000_create-meal-plan-entries.sql`](supabase/migrations/20260629162000_create-meal-plan-entries.sql)
 - Dashboard read endpoint:
   [`functions/kindle-dashboard-data.ts`](functions/kindle-dashboard-data.ts)
 - Toggle endpoint:
@@ -119,7 +117,7 @@ const payload = {
 
 `Add milk to grocery`
 
-Telegram sends a webhook to InsForge.
+Telegram sends a webhook to Supabase.
 
 The webhook checks:
 secret header + allowed chat ID
@@ -213,7 +211,7 @@ const LIST_ALIASES = {
 The iOS app reads data from Apple Health:
 steps, calories, protein, carbs, and fat.
 
-It sends summarized day-level rows to an InsForge endpoint.
+It sends summarized day-level rows to a Supabase endpoint.
 
 That endpoint runs an edge function which saves the daily summary to the
 database.
@@ -248,7 +246,7 @@ request.httpBody = try JSONEncoder().encode(payload)
 
 ### Kindle Dashboard Update
 
-The Kindle fetches one compact JSON payload from an InsForge data endpoint.
+The Kindle fetches one compact JSON payload from a Supabase data endpoint.
 
 It renders the dashboard locally and caches the payload for offline use.
 
@@ -349,7 +347,7 @@ Code:
 [`postToggleItemAsync`](kindle/native/src/kindle_dashboard.cpp) in
 [`kindle/native/src/kindle_dashboard.cpp`](kindle/native/src/kindle_dashboard.cpp)
 
-Task toggles update the offline cache optimistically and post to InsForge:
+Task toggles update the offline cache optimistically and post to Supabase:
 
 ```cpp
 if (action == kTouchToggleItem) {
@@ -371,7 +369,7 @@ await admin.database
 
 ### Change Detection
 
-An InsForge SSE edge function checks for dashboard changes.
+A Supabase SSE edge function checks for dashboard changes.
 
 Every few seconds, it computes a version from the dashboard data.
 
@@ -392,7 +390,7 @@ if (!force && version === lastVersion) {
 
 ### Live Events
 
-When the version changes, InsForge emits a small SSE event.
+When the version changes, Supabase emits a small SSE event.
 
 The event does not contain the whole dashboard.
 

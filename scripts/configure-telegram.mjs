@@ -1,76 +1,36 @@
-import { execFileSync } from "node:child_process";
+import { credentials, linkedProject, setSecrets } from "./supabase.mjs";
 
 const args = new Map();
-for (let index = 2; index < process.argv.length; index += 2) {
-  args.set(process.argv[index], process.argv[index + 1]);
-}
-
+for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i], process.argv[i + 1]);
 const botToken = args.get("--bot-token") || process.env.TELEGRAM_BOT_TOKEN;
 const chatId = args.get("--chat-id") || process.env.TELEGRAM_ALLOWED_CHAT_ID;
-const baseUrl = args.get("--base-url") || process.env.INSFORGE_BASE_URL || "";
-const webhookUrl =
-  args.get("--webhook-url") ||
-  process.env.TELEGRAM_WEBHOOK_URL ||
-  (baseUrl ? `${baseUrl.replace(/\/+$/, "")}/functions/telegram-webhook` : "");
-
-if (!botToken || !chatId || !webhookUrl) {
-  console.error("Usage: npm run telegram:configure -- --bot-token <token> --chat-id <chat-id> --webhook-url <url>");
-  process.exit(1);
+if (!botToken || !chatId || args.has("--help")) {
+  console.log("Set TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_CHAT_ID, then run npm run telegram:configure.");
+  process.exit(args.has("--help") ? 0 : 1);
 }
 
-setSecret("TELEGRAM_BOT_TOKEN", botToken);
-setSecret("TELEGRAM_ALLOWED_CHAT_ID", chatId);
-
-const webhookSecret = getSecret("TELEGRAM_WEBHOOK_SECRET");
-const response = postTelegramWebhook(botToken, webhookUrl, webhookSecret);
-
-if (!response.ok) {
-  console.error(JSON.stringify(response, null, 2));
-  process.exit(1);
+const ref = linkedProject();
+const base = `https://${ref}.supabase.co`;
+const webhook = base + "/functions/v1/telegram-webhook";
+const supplied = args.get("--webhook-url") || process.env.TELEGRAM_WEBHOOK_URL;
+if ((supplied && supplied !== webhook) || (args.has("--base-url") && args.get("--base-url") !== base)) {
+  throw new Error("Webhook destination does not match the linked project.");
 }
-
-console.log(`Telegram webhook registered: ${webhookUrl}`);
-console.log(`Allowed chat ID set: ${chatId}`);
-
-function setSecret(key, value) {
-  try {
-    run(["secrets", "add", key, value]);
-  } catch (error) {
-    const output = String(error.stdout || "") + String(error.stderr || "") + String(error.message || "");
-    if (!output.includes("Secret already exists")) {
-      throw error;
-    }
-    run(["secrets", "update", key, "--value", value]);
-  }
-}
-
-function getSecret(key) {
-  const output = run(["secrets", "get", key, "--json"]);
-  return JSON.parse(output).value;
-}
-
-function postTelegramWebhook(token, url, secretToken) {
-  const body = new URLSearchParams({
-    url,
-    secret_token: secretToken,
-    drop_pending_updates: "true"
+const secret = process.env.TELEGRAM_WEBHOOK_SECRET || credentials(ref).TELEGRAM_WEBHOOK_SECRET;
+if (!secret || !/^[A-Za-z0-9_-]{1,256}$/.test(secret)) throw new Error("Invalid Telegram webhook secret.");
+setSecrets(ref, {
+  TELEGRAM_BOT_TOKEN: botToken,
+  TELEGRAM_ALLOWED_CHAT_ID: chatId,
+  TELEGRAM_WEBHOOK_SECRET: secret
+});
+try {
+  const response = await fetch(`https://api.telegram.org/bot${botToken}/setWebhook`, {
+    method: "POST", body: new URLSearchParams({ url: webhook, secret_token: secret }),
+    signal: AbortSignal.timeout(15000)
   });
-
-  const response = fetchSync(`https://api.telegram.org/bot${token}/setWebhook`, body);
-  return JSON.parse(response);
-}
-
-function fetchSync(url, body) {
-  return execFileSync(
-    "curl",
-    ["-sS", "--fail-with-body", "-X", "POST", url, "-H", "Content-Type: application/x-www-form-urlencoded", "--data", body.toString()],
-    { encoding: "utf8" }
-  );
-}
-
-function run(args) {
-  return execFileSync("npx", ["@insforge/cli", ...args], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"]
-  });
+  if (!response.ok || !(await response.json()).ok) throw new Error();
+  console.log("Telegram webhook registered for the linked project.");
+} catch {
+  console.error("Telegram registration failed. Check the bot token and deployed webhook.");
+  process.exitCode = 1;
 }

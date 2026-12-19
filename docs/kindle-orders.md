@@ -7,7 +7,7 @@ orders appear first; Recent shows completed orders from the last 14 days.
 An owner-configured sync can read Gmail through connected tools every four
 hours. No inbox connection or automation is included in this repo. Running
 a local automation requires its computer and agent to be available.
-Only a compact order summary is stored in InsForge, not whole emails, addresses,
+Only a compact order summary is stored in Supabase, not whole emails, addresses,
 payment details or account credentials. The Kindle polls this stored summary
 every five minutes and on opening Orders or pressing Refresh. Refresh does not
 start a new inbox check. The table shows the last successful email check and
@@ -23,10 +23,10 @@ token is placed on the Kindle.
 
 ## Sync procedure for the automation
 
-1. Confirm `npx -y @insforge/cli current` and `.insforge/project.json` point to
-   your own backend. Set `ORDERS_PROJECT_ID` to that project ID in the process
+1. Confirm `supabase/.temp/project-ref` points to
+   your own backend. Set `ORDERS_PROJECT_ID` to that project reference in the process
    environment; the sync helper refuses a missing or mismatched destination.
-   Read existing rows through the InsForge CLI before reconciling updates.
+   Read existing rows through the Supabase CLI before reconciling updates.
 2. Search connected Gmail for physical order confirmations, shipping, delivery,
    exchange, cancellation and return updates. On a normal run, search since the
    previous check with a two-day overlap and also search exact IDs for every

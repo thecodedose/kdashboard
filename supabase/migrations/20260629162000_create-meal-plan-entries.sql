@@ -15,4 +15,8 @@ DROP TRIGGER IF EXISTS meal_plan_entries_updated_at ON meal_plan_entries;
 CREATE TRIGGER meal_plan_entries_updated_at
   BEFORE UPDATE ON meal_plan_entries
   FOR EACH ROW
-  EXECUTE FUNCTION system.update_updated_at();
+  EXECUTE FUNCTION public.kindle_updated_at();
+
+ALTER TABLE public.meal_plan_entries ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.meal_plan_entries FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.meal_plan_entries TO service_role;

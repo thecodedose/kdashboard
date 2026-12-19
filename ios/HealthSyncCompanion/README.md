@@ -1,6 +1,6 @@
 # Health Sync Companion
 
-Small iPhone app that reads Apple Health daily steps and nutrition totals, then syncs them to the `health-sync` InsForge function.
+Small iPhone app that reads Apple Health daily steps and nutrition totals, then syncs them to the `health-sync` Supabase function.
 
 ## Local config
 
@@ -13,7 +13,7 @@ cp Config/LocalConfig.example.xcconfig Config/LocalConfig.xcconfig
 Then set:
 
 ```text
-INSFORGE_HEALTH_SYNC_URL = https:/$()/your-project.insforge.app/functions/health-sync
+SUPABASE_HEALTH_SYNC_URL = https:/$()/your-project.supabase.co/functions/v1/health-sync
 HEALTH_SYNC_TOKEN = your-secret-token
 ```
 

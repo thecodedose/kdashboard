@@ -10,117 +10,46 @@ or local `.env` files that are ignored by Git.
 ## What To Prepare First
 
 - A local clone of this repo.
-- Node.js 20+ and npm.
-- An InsForge account.
+- Node.js 20.12+ and npm.
+- A Supabase account.
 - A Telegram bot token from BotFather.
 - A jailbroken Kindle with KUAL installed.
 - Optional: Zig or an ARM Kindle cross compiler for building the native package.
 
-## Assistant Prompt: Start The Setup
-
-Paste this into your coding assistant from the repo root:
+## Assistant prompt for backend setup
 
 ```text
-I want to set up this Kindle Dashboard as a bring-your-own-backend kit for my
-own Kindle. Please follow docs/INSTALL_FOR_USERS.md and use AGENTS.md.
-
-Important:
-- Do not hardcode or commit secrets.
-- Use npx -y @insforge/cli for InsForge commands.
-- Create or link an InsForge project only after confirming with me.
-- Apply the public kit backend setup with npm run kit:backend.
-- Help me configure Telegram, generate Kindle config.sh, and verify the deployed
-  dashboard endpoints.
-- Do not use the developer instance URLs except as examples.
+Follow docs/INSTALL_FOR_USERS.md. Help me link my own empty Supabase project
+with npx supabase@3 link. Show the linked reference and check the destination
+before deploying. Run npm ci, npm run check and npm run kit:backend. Skip
+samples unless I request them. Keep generated tokens in the private .dashboard
+directory. Never print credentials or copy private files into the repository.
 ```
 
-## Assistant Prompt: Backend Bootstrap
-
-After you are logged into InsForge, use this prompt:
+## Assistant prompt for Telegram
 
 ```text
-Please check the current InsForge link with npx -y @insforge/cli current. If no
-project is linked, ask me whether to create a fresh project or link an existing
-empty one. Then run npm run kit:backend and report any failed migration,
-secret, or function deploy step.
+Help me configure my own Telegram bot. I will set TELEGRAM_BOT_TOKEN and
+TELEGRAM_ALLOWED_CHAT_ID in the local environment. Use npm run telegram:chat-id
+before webhook setup if needed. Check the linked Supabase project before
+running npm run telegram:configure. Do not print tokens or message contents.
 ```
 
-If the assistant needs you to create a new project manually, use:
-
-```sh
-npx -y @insforge/cli create --name kindle-dashboard --region us-east --template empty
-```
-
-## Assistant Prompt: Secrets
-
-Use this when it is time to add secrets:
+## Assistant prompt for Kindle config
 
 ```text
-Help me add the required server-side InsForge secrets. Ask me for values one at
-a time, and never print the full secret back to me after it is entered.
-
-Required:
-- INSFORGE_BASE_URL
-- INSFORGE_API_KEY
-
-Optional:
-- OPENAI_API_KEY
-- OPENAI_MODEL
-```
-
-The assistant may run commands like:
-
-```sh
-npx -y @insforge/cli secrets add INSFORGE_BASE_URL https://your-project.insforge.app
-npx -y @insforge/cli secrets add INSFORGE_API_KEY your-server-only-api-key
-```
-
-## Assistant Prompt: Telegram
-
-After creating a bot with BotFather and sending it a message, use:
-
-```text
-Help me connect Telegram. I will provide my bot token. First run
-npm run telegram:chat-id to find my chat ID. Then run
-npm run telegram:configure with my bot token, chat ID, and my project's
-telegram-webhook URL. Do not rely on default developer URLs, and do not commit
-or echo the bot token in docs.
-```
-
-The webhook URL should look like:
-
-```text
-https://your-project.insforge.app/functions/telegram-webhook
-```
-
-After Telegram is connected, ask the assistant to review the supported message
-formats in `docs/INSTALL_FOR_USERS.md`:
-
-```text
-Show me the supported Telegram message examples from docs/INSTALL_FOR_USERS.md
-and help me test one planner command, one challenge check-in, and one meal-plan
-command without exposing tokens.
-```
-
-## Assistant Prompt: Kindle Config
-
-Use this once the backend is deployed:
-
-```text
-Generate the Kindle KUAL config.sh for my project. Use my InsForge base host for
-the data and toggle URLs, and use the direct function2 host for the events URL.
-Fetch DASHBOARD_READ_TOKEN and DASHBOARD_TOGGLE_TOKEN from InsForge and include
-them in my local config.sh.
-Do not modify config.sh.example with my real project values; create or show a
-local config.sh instead.
+Build my local config.sh from config.sh.example. Derive the three URLs from
+the linked Supabase project. Read only DASHBOARD_READ_TOKEN and
+DASHBOARD_TOGGLE_TOKEN from .dashboard/<project-ref>.env for the device.
+Preserve my existing hardware settings. Leave the tracked example generic.
 ```
 
 The generated config should look like:
 
 ```sh
-DASHBOARD_DATA_URL="https://your-project.insforge.app/functions/kindle-dashboard-data"
-DASHBOARD_EVENTS_URL="https://your-project.function2.insforge.app/kindle-dashboard-events"
-DASHBOARD_TOGGLE_URL="https://your-project.insforge.app/functions/kindle-dashboard-toggle"
+DASHBOARD_DATA_URL="https://your-project.supabase.co/functions/v1/kindle-dashboard-data"
+DASHBOARD_EVENTS_URL="https://your-project.supabase.co/functions/v1/kindle-dashboard-events"
+DASHBOARD_TOGGLE_URL="https://your-project.supabase.co/functions/v1/kindle-dashboard-toggle"
 DASHBOARD_READ_TOKEN="replace-with-your-generated-read-token"
 DASHBOARD_TOGGLE_TOKEN="replace-with-your-generated-toggle-token"
 INTERVAL="3600"
@@ -143,8 +72,8 @@ If Zig is installed:
 Build the Kindle KUAL package with make -C kindle/native extension-zig. If Zig
 is not on PATH, ask me for the Zig path. After the build, tell me where
 kindle-dashboard-kual.tar.gz was written and remind me to keep config.sh local.
-If installing to a mounted Kindle, set DASHBOARD_DATA_URL and
-DASHBOARD_READ_TOKEN explicitly before running npm run native:install.
+If installing to a mounted Kindle, set all three endpoint URLs and
+both dashboard tokens before running npm run native:install.
 ```
 
 If an ARM Kindle compiler is installed:
@@ -163,7 +92,7 @@ Help me set up the optional iOS Health Sync companion. Follow
 docs/INSTALL_FOR_USERS.md. Confirm the health migration/function/secret are
 present without printing secret values, create
 ios/HealthSyncCompanion/Config/LocalConfig.xcconfig from the example if needed,
-and help me set INSFORGE_HEALTH_SYNC_URL plus HEALTH_SYNC_TOKEN locally. Do not
+and help me set SUPABASE_HEALTH_SYNC_URL plus HEALTH_SYNC_TOKEN locally. Do not
 commit LocalConfig.xcconfig.
 ```
 
@@ -183,8 +112,8 @@ Useful checks:
 
 ```sh
 npm run check
-curl -sS -H "X-Dashboard-Read-Token: <read-token>" https://your-project.insforge.app/functions/kindle-dashboard-data
-curl -N -H "X-Dashboard-Read-Token: <read-token>" https://your-project.function2.insforge.app/kindle-dashboard-events
+curl -sS -H "X-Dashboard-Read-Token: <read-token>" https://your-project.supabase.co/functions/v1/kindle-dashboard-data
+curl -N -H "X-Dashboard-Read-Token: <read-token>" https://your-project.supabase.co/functions/v1/kindle-dashboard-events
 ```
 
 ## Human-Only Steps
@@ -192,7 +121,7 @@ curl -N -H "X-Dashboard-Read-Token: <read-token>" https://your-project.function2
 Do these yourself or explicitly supervise them:
 
 - Creating the Telegram bot in BotFather.
-- Entering InsForge admin API keys.
+- Signing in to Supabase.
 - Entering Telegram bot tokens.
 - Copying files onto a Kindle if you are not comfortable with the assistant
   writing to mounted devices.
@@ -204,9 +133,8 @@ If the dashboard is blank or stale, ask:
 
 ```text
 Please debug my Kindle Dashboard setup. Start by checking the deployed data
-endpoint, then the KUAL config.sh URLs, then Kindle logs. Treat the normal
-/functions endpoint as unsuitable for SSE and verify events through the
-function2.insforge.app URL.
+endpoint, then the KUAL config.sh URLs, then Kindle logs. Check the read token on
+both the data and event endpoints under /functions/v1/.
 ```
 
 If Telegram commands do nothing, ask:

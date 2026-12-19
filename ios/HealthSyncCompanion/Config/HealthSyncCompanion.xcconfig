@@ -1,4 +1,4 @@
-INSFORGE_HEALTH_SYNC_URL = https:/$()/your-project.insforge.app/functions/health-sync
+SUPABASE_HEALTH_SYNC_URL = https:/$()/your-project.supabase.co/functions/v1/health-sync
 HEALTH_SYNC_TOKEN =
 
 #include? "LocalConfig.xcconfig"

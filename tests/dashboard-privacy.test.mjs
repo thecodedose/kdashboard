@@ -39,7 +39,7 @@ for (const name of ["data", "events", "version"]) {
 }
 
 test("authorized SSE sends only a version hash, with no health or list contents", async () => {
-  const handler = load("functions/kindle-dashboard-events.ts", { DASHBOARD_READ_TOKEN: "test-read", INSFORGE_BASE_URL: "https://example.invalid", INSFORGE_API_KEY: "test-admin" }, {
+  const handler = load("functions/kindle-dashboard-events.ts", { DASHBOARD_READ_TOKEN: "test-read", SUPABASE_URL: "https://example.invalid" }, {
     require() { return { createAdminClient() { return { database: { from(table) {
       const data = table === "planner_items" ? [{ text: "Private chore", updated_at: "2026-01-01" }] : [];
       const query = { select() { return this; }, in() { return this; }, eq() { return this; }, order() { return this; }, limit() { return this; }, then(resolve) { return Promise.resolve({ data, error: null }).then(resolve); } };
@@ -90,4 +90,42 @@ test("native installer preserves existing device config and vacuum identity", ()
     assert.equal(readFileSync(path.join(extension, "narwal-identity.txt"), "utf8"), "test-identity\n");
     assert.equal(readFileSync(path.join(extension, "bin/kindle-dashboard"), "utf8"), "new binary\n");
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("Telegram requires the webhook secret and allowed chat before storing a planner update", async () => {
+  const writes = [];
+  const replies = [];
+  const background = [];
+  const handler = load("functions/telegram-webhook.ts", {
+    TELEGRAM_WEBHOOK_SECRET: "test-webhook",
+    TELEGRAM_ALLOWED_CHAT_ID: "42",
+    TELEGRAM_BOT_TOKEN: "test-bot"
+  }, {
+    require() {
+      return { createAdminClient: () => ({ database: {
+        from(table) {
+          return { insert(rows) { writes.push({ table, rows }); return { error: null }; } };
+        }
+      } }) };
+    },
+    async fetch(url, options) {
+      replies.push(JSON.parse(options.body));
+      return Response.json({ ok: true });
+    },
+    EdgeRuntime: { waitUntil(task) { background.push(task); } }
+  }).default;
+  const send = (secret, id) => handler(new Request("https://example.invalid/telegram-webhook", {
+    method: "POST", headers: { "x-telegram-bot-api-secret-token": secret },
+    body: JSON.stringify({ message: { chat: { id }, text: "add milk to groceries" } })
+  }));
+  assert.equal((await send("incorrect", 42)).status, 401);
+  assert.equal((await (await send("test-webhook", 99)).json()).ignored, true);
+  assert.equal(writes.length + replies.length, 0);
+  assert.equal((await send("test-webhook", 42)).status, 200);
+  assert.deepEqual(JSON.parse(JSON.stringify(writes)), [
+    { table: "planner_items", rows: [{ list_key: "grocery", text: "milk", done: false }] }
+  ]);
+  assert.equal(background.length, 1);
+  await Promise.all(background);
+  assert.equal(replies[0].chat_id, "42");
 });

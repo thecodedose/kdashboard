@@ -1,4 +1,4 @@
-import { createAdminClient } from "npm:@insforge/sdk";
+import { createAdminClient } from "./supabase-admin.ts";
 
 type PlannerItemVersion = {
   id: string;
@@ -29,10 +29,7 @@ export default async function(req: Request): Promise<Response> {
   }
 
   try {
-    const admin = createAdminClient({
-      baseUrl: requiredEnv("INSFORGE_BASE_URL"),
-      apiKey: requiredEnv("INSFORGE_API_KEY")
-    });
+    const admin = createAdminClient();
 
     const version = await getPlannerVersion(admin);
     return jsonResponse({ ok: true, version, checked_at: new Date().toISOString() });

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { linkedProject, runSql } from "./supabase.mjs";
 import { pathToFileURL } from "node:url";
 
 export function prepareOrders(input, now = new Date()) {
@@ -38,10 +38,6 @@ export function ordersSql(prepared) {
   const assignments = columns.split(",").filter(c => c !== "order_key").map(c => `${c}=EXCLUDED.${c}`).join(",");
   return `WITH incoming AS (SELECT * FROM jsonb_to_recordset(${quote(JSON.stringify(prepared.orders))}::jsonb) AS x(order_key text,store text,order_number text,items_summary text,status text,delivery_date date,delivery_window text,courier text,tracking_number text,tracking_url text,delivery_otp text,otp_expires_at timestamptz,notes text,latest_email_at timestamptz,source_message_ids text[])), written AS (INSERT INTO public.dashboard_orders (${columns}) SELECT ${columns} FROM incoming ON CONFLICT (order_key) DO UPDATE SET ${assignments} WHERE EXCLUDED.latest_email_at >= dashboard_orders.latest_email_at RETURNING order_key), sync AS (INSERT INTO public.dashboard_order_sync (id,checked_at) VALUES ('gmail',${quote(prepared.checked_at)}::timestamptz) ON CONFLICT(id) DO UPDATE SET checked_at=GREATEST(dashboard_order_sync.checked_at,EXCLUDED.checked_at) RETURNING checked_at) SELECT (SELECT count(*) FROM written)::integer AS orders_updated,checked_at FROM sync`;
 }
-function cli(args) {
-  try { return JSON.parse(execFileSync("npx", ["-y", "@insforge/cli", ...args, "--json"], { encoding: "utf8", stdio: ["ignore","pipe","pipe"] })); }
-  catch { throw new Error(`InsForge ${args[0]} ${args[1] || ""} failed. Private order data was withheld from error output.`); }
-}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     if (process.argv.includes("--help")) console.log("Usage: node scripts/sync-dashboard-orders.mjs path/to/private-orders.json [--dry-run]\nSee docs/kindle-orders.md. Reads an evidence-backed Gmail summary; never sends mail or changes Gmail.");
@@ -51,14 +47,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const prepared = prepareOrders(JSON.parse(readFileSync(file,"utf8")));
       if (process.argv.includes("--dry-run")) console.log(JSON.stringify({ valid: true, orders: prepared.orders.length, otp_count: prepared.orders.filter(o=>o.delivery_otp).length }));
       else {
-        const project = JSON.parse(readFileSync(".insforge/project.json","utf8"));
-        const expected = process.env.ORDERS_PROJECT_ID;
-        if (!expected || project.project_id !== expected) throw new Error("Set ORDERS_PROJECT_ID to your linked backend project ID before syncing orders.");
-        const current = cli(["current"]);
-        if (current.project?.project_id !== expected) throw new Error("The active InsForge project does not match ORDERS_PROJECT_ID.");
-        cli(["db","query","UPDATE public.dashboard_orders SET delivery_otp=NULL,otp_expires_at=NULL WHERE delivery_otp IS NOT NULL AND otp_expires_at <= now()"]);
-        const result = cli(["db","query",ordersSql(prepared)]);
-        console.log(JSON.stringify(result.rows?.[0] || { synced: true }));
+        const project = linkedProject();
+        if (process.env.ORDERS_PROJECT_ID !== project) {
+          throw new Error("Set ORDERS_PROJECT_ID to your linked Supabase project ref before syncing orders.");
+        }
+        runSql(project, `BEGIN;
+          SET LOCAL standard_conforming_strings = on;
+          UPDATE public.dashboard_orders SET delivery_otp=NULL,otp_expires_at=NULL
+            WHERE delivery_otp IS NOT NULL AND otp_expires_at <= now();
+          ${ordersSql(prepared)};
+          COMMIT;`);
+        console.log(JSON.stringify({ synced: true, checked_at: prepared.checked_at }));
       }
     }
   } catch (error) { console.error(error.message); process.exitCode = 1; }

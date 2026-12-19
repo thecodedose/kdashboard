@@ -1,9 +1,9 @@
 # Copy this file to config.sh inside the installed KUAL extension and replace
-# the URLs with your own InsForge project endpoints.
+# the URLs with your own Supabase project endpoints.
 
-DASHBOARD_DATA_URL="https://your-project.insforge.app/functions/kindle-dashboard-data"
-DASHBOARD_EVENTS_URL="https://your-project.function2.insforge.app/kindle-dashboard-events"
-DASHBOARD_TOGGLE_URL="https://your-project.insforge.app/functions/kindle-dashboard-toggle"
+DASHBOARD_DATA_URL="https://your-project.supabase.co/functions/v1/kindle-dashboard-data"
+DASHBOARD_EVENTS_URL="https://your-project.supabase.co/functions/v1/kindle-dashboard-events"
+DASHBOARD_TOGGLE_URL="https://your-project.supabase.co/functions/v1/kindle-dashboard-toggle"
 DASHBOARD_READ_TOKEN="replace-with-your-generated-read-token"
 DASHBOARD_TOGGLE_TOKEN="replace-with-your-generated-toggle-token"
 
@@ -21,8 +21,8 @@ INVERT_IMAGES="0"
 # NARWAL_IDENTITY_FILE="/mnt/us/extensions/narwal-probe/identity.txt"
 
 # Music endpoint is derived from DASHBOARD_DATA_URL by default.
-# DASHBOARD_MUSIC_URL="https://your-project.insforge.app/functions/kindle-dashboard-music"
+# DASHBOARD_MUSIC_URL="https://your-project.supabase.co/functions/v1/kindle-dashboard-music"
 # Connect Spotify on the Mac once with npm run music:connect and music:configure.
 
 # Orders endpoint is also derived from DASHBOARD_DATA_URL by default.
-# DASHBOARD_ORDERS_URL="https://your-project.insforge.app/functions/kindle-dashboard-orders"
+# DASHBOARD_ORDERS_URL="https://your-project.supabase.co/functions/v1/kindle-dashboard-orders"

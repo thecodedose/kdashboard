@@ -1,7 +1,7 @@
 # Kindle Dashboard Bring-Your-Own-Backend Install
 
 This guide is for Kindle owners who want their own private dashboard instance.
-You will run your own InsForge backend, Telegram bot, and Kindle KUAL package.
+You will run your own Supabase backend, Telegram bot, and Kindle KUAL package.
 
 If you want a coding assistant to walk through this with you, start with
 `docs/SETUP_WITH_ASSISTANT.md`.
@@ -9,82 +9,76 @@ If you want a coding assistant to walk through this with you, start with
 ## What You Need
 
 - A jailbroken Kindle with KUAL installed.
-- A Mac/Linux machine with Node.js 20+ and npm.
-- An InsForge account.
+- A Mac/Linux machine with Node.js 20.12+ and npm.
+- A Supabase account.
 - A Telegram bot token from BotFather.
 - Optional: Zig or an ARM Kindle cross compiler if you want to rebuild the native binary yourself.
 
-The Kindle package never stores the InsForge admin API key. It reads from token-protected
+The Kindle package never stores the Supabase admin API key. It reads from token-protected
 dashboard endpoints and sends item toggles through the deployed toggle function.
 
 ## 1. Create Your Backend
 
-Clone the repo, install dependencies, and log in to InsForge:
+Create an empty project in [Supabase](https://supabase.com/dashboard). Use a
+dedicated project since this kit deploys privileged functions. Substitute its
+project reference for `your-project` throughout this guide.
 
 ```sh
-npm install
-npx -y @insforge/cli login
+npm ci
+npx -y supabase@3 login
+npx -y supabase@3 link --project-ref your-project
+cat supabase/.temp/project-ref
 ```
 
-Create a fresh InsForge project, or link this checkout to an existing empty one:
-
-```sh
-npx -y @insforge/cli create --name kindle-dashboard --region us-east --template empty
-```
-
-Bootstrap the schema, generated secrets, and functions:
+Verify the reference before continuing. To use a local day boundary other than
+UTC, set `DASHBOARD_TIMEZONE` to your IANA timezone in the shell first.
 
 ```sh
 npm run kit:backend
 ```
 
-The bootstrap script applies the public schema migrations, creates generated
-`TELEGRAM_WEBHOOK_SECRET`, `HEALTH_SYNC_TOKEN`, `DASHBOARD_READ_TOKEN`, and
-`DASHBOARD_TOGGLE_TOKEN` values if missing, and deploys the dashboard functions.
+The command applies migrations, deploys 11 functions, and stores four generated
+credentials in Supabase secrets and a private, Git-ignored file at
+`.dashboard/<project-ref>.env`. Keep a secure backup. Supabase lists secret
+names but cannot return their original values. Reruns keep existing tokens.
+Use `--skip-secrets` to deploy code from a second machine without that file.
 
-It skips optional sample recipe/photo migrations by default. To include the
-sample-data migrations anyway:
+For demo recipes on an empty installation, run
+`npm run kit:backend -- --with-sample-data`. This replaces matching sample
+recipes. It does not import another installation's data.
 
-```sh
-npm run kit:backend -- --with-sample-data
-```
+**Upgrading an existing installation.** Back up the old database and device
+config. Set up a fresh project and transfer your own application rows separately
+if needed. Reconnect integrations and change the three URLs and both tokens in
+the installed `config.sh`. The installer preserves existing settings. Check the
+new dashboard and Telegram before retiring the previous backend.
 
-## 2. Add Required Backend Secrets
+## 2. Configure optional parsing
 
-Set the backend URL and API key for the functions. These are server-side
-function secrets, not Kindle-side values.
-
-```sh
-npx -y @insforge/cli secrets add INSFORGE_BASE_URL https://your-project.insforge.app
-npx -y @insforge/cli secrets add INSFORGE_API_KEY your-server-only-api-key
-```
-
-Optional natural-language parsing:
-
-```sh
-npx -y @insforge/cli secrets add OPENAI_API_KEY your-openai-key
-npx -y @insforge/cli secrets add OPENAI_MODEL gpt-4o-mini
-```
-
-If `OPENAI_API_KEY` is missing, the Telegram webhook uses its built-in command
-parser.
+Supabase provides the backend URL and server credentials inside Edge Functions.
+Never copy an admin key to the Kindle. Telegram uses a built-in command parser.
+To enable natural-language parsing, add `OPENAI_API_KEY` and optionally
+`OPENAI_MODEL` to the linked project's Edge Function secrets.
 
 ## 3. Connect Telegram
 
-Create a bot with BotFather and send it one message. Then discover your chat ID:
+Create a bot with BotFather and send it a message. Set `TELEGRAM_BOT_TOKEN`
+locally in your shell, then run the following command before registering a
+webhook. It prints available chat IDs.
 
 ```sh
-npm run telegram:chat-id -- --bot-token 123456789:telegram-bot-token
+npm run telegram:chat-id
 ```
 
-Register the webhook and store your bot token/chat allowlist:
+Set `TELEGRAM_ALLOWED_CHAT_ID` to your chat ID in the same shell, then run
 
 ```sh
-npm run telegram:configure -- \
-  --bot-token 123456789:telegram-bot-token \
-  --chat-id 123456789 \
-  --webhook-url https://your-project.insforge.app/functions/telegram-webhook
+npm run telegram:configure
 ```
+
+This stores the bot credentials in Supabase and registers the linked project's
+`/functions/v1/telegram-webhook` URL with Telegram. Use your own bot. Registering
+a webhook replaces that bot's previous webhook.
 
 Try a Telegram command:
 
@@ -283,9 +277,9 @@ cp config.sh.example config.sh
 `config.sh` should look like this:
 
 ```sh
-DASHBOARD_DATA_URL="https://your-project.insforge.app/functions/kindle-dashboard-data"
-DASHBOARD_EVENTS_URL="https://your-project.function2.insforge.app/kindle-dashboard-events"
-DASHBOARD_TOGGLE_URL="https://your-project.insforge.app/functions/kindle-dashboard-toggle"
+DASHBOARD_DATA_URL="https://your-project.supabase.co/functions/v1/kindle-dashboard-data"
+DASHBOARD_EVENTS_URL="https://your-project.supabase.co/functions/v1/kindle-dashboard-events"
+DASHBOARD_TOGGLE_URL="https://your-project.supabase.co/functions/v1/kindle-dashboard-toggle"
 DASHBOARD_READ_TOKEN="replace-with-your-generated-read-token"
 DASHBOARD_TOGGLE_TOKEN="replace-with-your-generated-toggle-token"
 INTERVAL="3600"
@@ -294,22 +288,13 @@ DASHBOARD_SLEEP_WINDOW="off"
 INVERT_IMAGES="0"
 ```
 
-Fetch the tokens from InsForge and paste them into `config.sh`:
+Copy only `DASHBOARD_READ_TOKEN` and `DASHBOARD_TOGGLE_TOKEN` from your
+`.dashboard/<project-ref>.env` into the device config. Keep both private.
+Use the same Supabase host for JSON, events and toggles.
 
-```sh
-npx -y @insforge/cli secrets get DASHBOARD_READ_TOKEN --json
-npx -y @insforge/cli secrets get DASHBOARD_TOGGLE_TOKEN --json
-```
-
-Use the direct `function2.insforge.app` host for the events URL. InsForge's
-regular `/functions/...` gateway can buffer SSE responses.
-
-If you use the local installer script, set your data URL explicitly so it does
-not seed from the wrong backend:
-
-```sh
-DASHBOARD_DATA_URL=https://your-project.insforge.app/functions/kindle-dashboard-data DASHBOARD_READ_TOKEN=<read-token> npm run native:install
-```
+When using the installer on a new device, export the three URL variables and
+both dashboard tokens in the shell before running `npm run native:install`.
+For an existing install, edit `config.sh` directly after backing it up.
 
 ## 5. Launch On Kindle
 
@@ -342,25 +327,17 @@ ios/HealthSyncCompanion
 ```
 
 It reads Apple Health daily steps and nutrition totals, then sends daily
-aggregate rows to the `health-sync` InsForge function.
+aggregate rows to the `health-sync` Supabase function.
 
-Before running the iOS app, make sure the health pieces are deployed:
-
-```sh
-npx -y @insforge/cli db migrations up 20260627000000_create-health-daily-summaries.sql
-npx -y @insforge/cli secrets add HEALTH_SYNC_TOKEN <long-random-health-sync-token>
-npx -y @insforge/cli functions deploy health-sync --file functions/health-sync.ts --name "Health Sync"
-```
-
-Then configure the local iOS secret:
+The bootstrap already deployed the health function. Copy the local config template.
 
 ```sh
 cd ios/HealthSyncCompanion
 cp Config/LocalConfig.example.xcconfig Config/LocalConfig.xcconfig
 ```
 
-Edit `Config/LocalConfig.xcconfig` so `HEALTH_SYNC_TOKEN` matches the InsForge
-secret. Open `HealthSyncCompanion.xcodeproj` in Xcode and run it on a real
+Edit `Config/LocalConfig.xcconfig` with your project URL and the
+`HEALTH_SYNC_TOKEN` from your generated credential file. Open `HealthSyncCompanion.xcodeproj` in Xcode and run it on a real
 iPhone; HealthKit data is not meaningfully testable in the simulator.
 
 ## Updating Later
@@ -377,11 +354,11 @@ Then replace the installed KUAL extension files, keeping your local `config.sh`.
 
 ## Privacy Notes
 
-- Do not share `INSFORGE_API_KEY`, Telegram bot token, webhook secret, or health
+- Do not share Supabase server keys, Telegram bot token, webhook secret, or health
   sync token.
 - Treat `DASHBOARD_READ_TOKEN` and `DASHBOARD_TOGGLE_TOKEN` as device secrets.
   The read token exposes dashboard data, while the toggle token can change
-  checklist state.
+  checklist state and access private widgets.
 - The Kindle reads dashboard data through your deployed function URLs using
   the read token.
 - This kit is single-owner by design. For a hosted multi-user service, every

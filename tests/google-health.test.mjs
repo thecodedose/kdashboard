@@ -17,8 +17,7 @@ const env = {
   GOOGLE_HEALTH_CLIENT_ID: "test-client",
   GOOGLE_HEALTH_CLIENT_SECRET: "test-client-secret",
   GOOGLE_HEALTH_REFRESH_TOKEN: "test-refresh-token",
-  INSFORGE_BASE_URL: "https://example.invalid",
-  INSFORGE_API_KEY: "test-admin-key"
+  SUPABASE_URL: "https://example.invalid"
 };
 const normalize = (value) => JSON.parse(JSON.stringify(value));
 
@@ -30,7 +29,7 @@ function loadFunction(path, { createAdminClient, fetch, environment = env, expos
   vm.runInNewContext(source + `\nexports.testing = {${expose.join(",")}};`, {
     exports: module.exports, module,
     require(name) {
-      assert.match(name, /^npm:@insforge\/sdk(?:@1\.5\.2)?$/);
+      assert.equal(name, "./supabase-admin.ts");
       return { createAdminClient };
     },
     Deno: { env: { get: (key) => environment[key] } },
@@ -51,8 +50,7 @@ function syncHarness({ steps = [], nutrition = [], environment = env, failure, t
   const writes = [];
   const handler = loadFunction("functions/google-health-sync.ts", {
     environment,
-    createAdminClient(config) {
-      assert.equal(config.apiKey, env.INSFORGE_API_KEY);
+    createAdminClient() {
       return { database: { from(table) {
         assert.equal(table, "health_daily_summaries");
         return { async upsert(rows, options) {

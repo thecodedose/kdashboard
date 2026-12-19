@@ -80,3 +80,11 @@ kindle/kual/*/private/
 kindle/kual/*/identity.txt
 kindle/kual/*/narwal-identity.txt
 kindle/kual/*/assets/profile.pgm
+
+# Supabase CLI links, local secrets and database exports
+supabase/.temp/
+supabase/.branches/
+supabase/.env*
+.dashboard/
+*.dump
+*.backup

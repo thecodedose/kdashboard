@@ -1,3 +1,12 @@
+CREATE FUNCTION public.kindle_updated_at() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.kindle_updated_at() FROM PUBLIC, anon, authenticated;
+
 CREATE TABLE IF NOT EXISTS planner_lists (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   key TEXT NOT NULL UNIQUE CHECK (key IN ('grocery', 'workout', 'meal', 'todo')),
@@ -23,13 +32,13 @@ DROP TRIGGER IF EXISTS planner_lists_updated_at ON planner_lists;
 CREATE TRIGGER planner_lists_updated_at
   BEFORE UPDATE ON planner_lists
   FOR EACH ROW
-  EXECUTE FUNCTION system.update_updated_at();
+  EXECUTE FUNCTION public.kindle_updated_at();
 
 DROP TRIGGER IF EXISTS planner_items_updated_at ON planner_items;
 CREATE TRIGGER planner_items_updated_at
   BEFORE UPDATE ON planner_items
   FOR EACH ROW
-  EXECUTE FUNCTION system.update_updated_at();
+  EXECUTE FUNCTION public.kindle_updated_at();
 
 INSERT INTO planner_lists (key, title, sort_order)
 VALUES
@@ -40,3 +49,11 @@ VALUES
 ON CONFLICT (key) DO UPDATE
 SET title = EXCLUDED.title,
     sort_order = EXCLUDED.sort_order;
+
+ALTER TABLE public.planner_lists ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.planner_lists FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.planner_lists TO service_role;
+
+ALTER TABLE public.planner_items ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.planner_items FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.planner_items TO service_role;

@@ -2,7 +2,7 @@
 
 The dashboard can read Fitbit steps and food logs directly from Google Health,
 without an Apple Health bridge or the iPhone Health Sync companion. This is a
-single-owner integration for the currently linked InsForge project.
+single-owner integration for the currently linked Supabase project.
 
 Each installation supplies its own Google OAuth client and authorizes its own
 account. No existing account connection or scheduled job is included. The optional
@@ -65,37 +65,19 @@ See [Google's token expiration rules](https://developers.google.com/identity/pro
 
 ## 3. Configure and deploy the backend
 
-Verify that the CLI is linked to the intended project:
+Confirm `supabase/.temp/project-ref` matches your project. In the same
+environment used for bootstrap, set `DASHBOARD_TIMEZONE` to your IANA timezone
+(default UTC) and run
 
-```bash
-npx -y @insforge/cli current
-```
-
-Confirm it reports your own backend before uploading any credentials.
-
-Run:
-
-```bash
+```sh
 npm run health:configure
 ```
 
-This uploads `GOOGLE_HEALTH_CLIENT_ID`, `GOOGLE_HEALTH_CLIENT_SECRET`,
-`GOOGLE_HEALTH_REFRESH_TOKEN`, and `GOOGLE_HEALTH_TIMEZONE` as
-server-only InsForge secrets. It does not deploy or enable a schedule. The
-existing `HEALTH_SYNC_TOKEN`, `INSFORGE_BASE_URL`, and `INSFORGE_API_KEY` must
-already be configured in InsForge. Set `GOOGLE_HEALTH_TIMEZONE` in the helper
-environment to your IANA timezone; its default is UTC. Set the backend
-`DASHBOARD_TIMEZONE` to the same zone.
+This uploads only the Google Health credentials and timezone as Edge secrets.
+The initial bootstrap deploys the function and sets `HEALTH_SYNC_TOKEN`.
+To redeploy code, run `npm run kit:backend -- --skip-secrets`.
 
-After reviewing the relevant local function changes, deploy:
-
-```bash
-npx -y @insforge/cli functions deploy google-health-sync --file functions/google-health-sync.ts --name "Google Health Sync"
-npx -y @insforge/cli functions deploy kindle-dashboard-data --file functions/kindle-dashboard-data.ts
-npx -y @insforge/cli functions deploy kindle-dashboard-events --file functions/kindle-dashboard-events.ts
-```
-
-There is no new database migration. Google rows use `source=google_health` in
+Google rows use `source=google_health` in
 `health_daily_summaries`, whose existing `(date,source)` constraint supports
 atomic upserts. Apple rows remain separate. Once Google credentials are
 configured, the dashboard no longer falls back to Apple rows if a Google row
@@ -104,14 +86,14 @@ is missing for a date.
 ## 4. Verify a real sync before scheduling
 
 Sync your Fitbit in the Google Health iPhone app first. Ensure `.env.local`
-contains your existing `INSFORGE_BASE_URL` and `HEALTH_SYNC_TOKEN`, then run:
+contains your existing `SUPABASE_URL` and `HEALTH_SYNC_TOKEN`, then run:
 
 ```bash
 node --env-file=.env.local --input-type=module <<'JS'
-if (!process.env.INSFORGE_BASE_URL || !process.env.HEALTH_SYNC_TOKEN) {
-  throw new Error('Set INSFORGE_BASE_URL and HEALTH_SYNC_TOKEN in .env.local');
+if (!process.env.SUPABASE_URL || !process.env.HEALTH_SYNC_TOKEN) {
+  throw new Error('Set SUPABASE_URL and HEALTH_SYNC_TOKEN in .env.local');
 }
-const response = await fetch(`${process.env.INSFORGE_BASE_URL}/functions/google-health-sync`, {
+const response = await fetch(`${process.env.SUPABASE_URL}/functions/v1/google-health-sync`, {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -130,27 +112,30 @@ Use `days_back: 30` for the initial backfill if desired; the allowed range is
 the Google Health app. A successful HTTP response alone does not prove that
 the account has the expected Fitbit or nutrition data.
 
-To update automatically every 15 minutes, first check for an existing job:
+## 5. Optional scheduled sync
 
-```bash
-npx -y @insforge/cli schedules list
+In the linked project's Vault, create `dashboard_health_token` with the same
+value as the Edge secret `HEALTH_SYNC_TOKEN`. Create `dashboard_project_url` with
+the project base URL, without a trailing slash. Enable Cron and pg_net, then
+run this SQL in your project. The job reads the token from Vault on every run.
+
+```sql
+select cron.schedule('dashboard-google-health', '*/15 * * * *', $job$
+  select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets
+            where name = 'dashboard_project_url') || '/functions/v1/google-health-sync',
+    headers := jsonb_build_object('Content-Type', 'application/json',
+                                 'x-health-sync-token', decrypted_secret),
+    body := '{"days_back":7}'::jsonb,
+    timeout_milliseconds := 60000
+  )
+  from vault.decrypted_secrets where name = 'dashboard_health_token';
+$job$);
 ```
 
-If there is no Google Health job, create one:
-
-```bash
-npx -y @insforge/cli schedules create \
-  --name "Google Health Sync" \
-  --cron '*/15 * * * *' \
-  --url 'https://your-project.insforge.app/functions/google-health-sync' \
-  --method POST \
-  --headers '{"Content-Type":"application/json","x-health-sync-token":"${{secrets.HEALTH_SYNC_TOKEN}}"}' \
-  --body '{"days_back":7}'
-```
-
-Then inspect `schedules get <id>` and `schedules logs <id>` to verify the job
-is active and completes successfully. If it already exists, update that job
-instead of creating a duplicate. The dashboard refresh cadence is unchanged.
+Check job history and verify HTTP 200 in `net._http_response`. See
+[Supabase scheduling](https://supabase.com/docs/guides/functions/schedule-functions).
+Update both Vault and the Edge secret if you rotate the token.
 
 ## Data semantics and failure behavior
 

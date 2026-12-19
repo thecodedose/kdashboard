@@ -26,12 +26,12 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>HEALTH_SYNC_TOKEN</key>
 	<string>$(HEALTH_SYNC_TOKEN)</string>
-	<key>INSFORGE_HEALTH_SYNC_URL</key>
-	<string>$(INSFORGE_HEALTH_SYNC_URL)</string>
+	<key>SUPABASE_HEALTH_SYNC_URL</key>
+	<string>$(SUPABASE_HEALTH_SYNC_URL)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Health Sync reads daily steps and nutrition totals so they can be stored in your private InsForge dashboard backend.</string>
+	<string>Health Sync reads daily steps and nutrition totals so they can be stored in your private Supabase dashboard backend.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

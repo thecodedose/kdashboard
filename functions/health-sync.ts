@@ -1,4 +1,4 @@
-import { createAdminClient } from "npm:@insforge/sdk";
+import { createAdminClient } from "./supabase-admin.ts";
 
 type HealthDayInput = {
   date: string;
@@ -62,10 +62,7 @@ export default async function(req: Request): Promise<Response> {
       return jsonResponse({ ok: false, error: "No health days supplied" }, 400);
     }
 
-    const admin = createAdminClient({
-      baseUrl: requiredEnv("INSFORGE_BASE_URL"),
-      apiKey: requiredEnv("INSFORGE_API_KEY")
-    });
+    const admin = createAdminClient();
 
     for (const row of rows) {
       const { data: existingRows, error: selectError } = await admin.database

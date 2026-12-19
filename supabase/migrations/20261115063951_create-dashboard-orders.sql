@@ -36,3 +36,5 @@ $$;
 DROP TRIGGER IF EXISTS dashboard_orders_before_write ON public.dashboard_orders;
 CREATE TRIGGER dashboard_orders_before_write BEFORE INSERT OR UPDATE ON public.dashboard_orders FOR EACH ROW EXECUTE FUNCTION public.dashboard_orders_clear_closed_otp();
 REVOKE ALL ON FUNCTION public.dashboard_orders_clear_closed_otp() FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.dashboard_orders TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.dashboard_order_sync TO service_role;

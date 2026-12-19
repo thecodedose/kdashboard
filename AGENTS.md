@@ -1,22 +1,16 @@
 # AGENTS.md
 
-<!-- INSFORGE:START -->
-## InsForge backend
+## Supabase backend
 
-This project uses [InsForge](https://insforge.dev): an all-in-one, open-source Postgres-based backend (BaaS) that gives this app a database, authentication, file storage, edge functions, realtime, an AI model gateway, and payments through one platform.
+This is a bring-your-own-backend kit. Each owner links their own dedicated
+Supabase project. Read `docs/INSTALL_FOR_USERS.md` before configuring it.
 
-- **Project:** **kindle-dashboard** (API base `https://your-project.insforge.app`)
-- **Skills:** these InsForge skills are installed for supported coding agents. Reach for them before implementing any InsForge feature instead of guessing the API:
-  - `insforge`: app code with the `@insforge/sdk` client (database CRUD, auth, storage, edge functions, realtime, AI, email, and Stripe payments).
-  - `insforge-cli`: backend and infrastructure via the `insforge` CLI (projects, SQL, migrations, RLS policies, storage buckets, functions, secrets, payment setup, schedules, deploys).
-  - `insforge-debug`: diagnosing failures (SDK/HTTP errors, RLS denials, auth and OAuth issues) and running security or performance audits.
-  - `insforge-integrations`: wiring external auth providers (Clerk, Auth0, WorkOS, Better Auth, etc.) for JWT-based RLS, or the OKX x402 payment facilitator.
-  - `find-skills`: discovering additional skills on demand.
-- **Credentials:** app code reads keys from `.env.local`; the CLI reads `.insforge/project.json`. Never hardcode or commit keys.
-
-Key patterns:
-
-- Database inserts take an array: `insert([{ ... }])`.
-- Reference users with `auth.users(id)`; use `auth.uid()` in RLS policies.
-- For storage uploads, persist both the returned `url` and `key`.
-<!-- INSFORGE:END -->
+- Verify the linked project in `supabase/.temp/project-ref` before hosted changes.
+- Keep credentials, linked project IDs, OAuth files, device identities, private
+  artwork and database exports out of Git. Use placeholders in examples.
+- Put schema changes in `supabase/migrations/`. Enable RLS, revoke public client
+  access and grant only the operations needed by the server. Keep samples opt-in.
+- Keep handlers in `functions/` and Deno entry points in `supabase/functions/`.
+  These functions implement their own token checks. Authenticate requests before
+  using the server client. Keep dashboard read and device write tokens distinct.
+- Run `npm run check` and inspect the staged diff for personal data before publishing.

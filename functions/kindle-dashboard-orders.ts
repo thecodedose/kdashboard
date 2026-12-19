@@ -1,4 +1,4 @@
-import { createAdminClient } from "npm:@insforge/sdk@1.5.2";
+import { createAdminClient } from "./supabase-admin.ts";
 
 const labels: Record<string, string> = { placed: "Placed", packed: "Packed", shipped: "Shipped", out_for_delivery: "Out for delivery", partially_delivered: "Partial delivery", awaiting_update: "Awaiting update", exchange: "Exchange", delivered: "Delivered", cancelled: "Cancelled", returned: "Returned" };
 export default async function(req: Request): Promise<Response> {
@@ -7,7 +7,7 @@ export default async function(req: Request): Promise<Response> {
   if (!token || req.headers.get("x-dashboard-toggle-token") !== token) return json({ ok: false, error: "Unauthorized" }, 401);
   if (req.method !== "GET") return json({ ok: false, error: "Method not allowed" }, 405);
   try {
-    const admin = createAdminClient({ baseUrl: required("INSFORGE_BASE_URL"), apiKey: required("INSFORGE_API_KEY") });
+    const admin = createAdminClient();
     const columns = "store,order_number,items_summary,status,delivery_date,delivery_window,courier,tracking_number,delivery_otp,otp_expires_at,notes,latest_email_at";
     const [activeOrders, recentOrders, sync] = await Promise.all([
       admin.database.from("dashboard_orders").select(columns).in("status", ["placed","packed","shipped","out_for_delivery","partially_delivered","awaiting_update","exchange"]).order("latest_email_at", { ascending: false }).limit(30),

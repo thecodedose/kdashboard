@@ -10,7 +10,7 @@ function harness({ orders = [], checked = now.toISOString(), error = false } = {
   let reads = 0;
   const exports = {};
   const source = ts.transpileModule(readFileSync("functions/kindle-dashboard-orders.ts","utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  vm.runInNewContext(source,{ exports, Request, Response, Date, Intl, Deno: { env: { get: key => ({DASHBOARD_TOGGLE_TOKEN:"device",INSFORGE_BASE_URL:"https://example.invalid",INSFORGE_API_KEY:"private"})[key] } },
+  vm.runInNewContext(source,{ exports, Request, Response, Date, Intl, Deno: { env: { get: key => ({DASHBOARD_TOGGLE_TOKEN:"device",SUPABASE_URL:"https://example.invalid"})[key] } },
     require: () => ({ createAdminClient() { return { database: { from(table) { reads++; let selected=orders; const q = { select(){return q;}, order(){return q;}, eq(){return q;}, in(key,values){selected=selected.filter(o=>values.includes(o[key]));return q;}, gte(key,value){selected=selected.filter(o=>o[key]>=value);return q;}, async limit(){return {error:error?{}:null,data:table==="dashboard_orders"?selected:[{checked_at:checked}]};} }; return q; } } }; } })
   });
   return { request: (token="device",method="GET") => exports.default(new Request("https://example.invalid/orders",{method,headers:{"x-dashboard-toggle-token":token}})), reads:()=>reads };

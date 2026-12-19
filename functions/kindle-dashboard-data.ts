@@ -1,4 +1,4 @@
-import { createAdminClient } from "npm:@insforge/sdk";
+import { createAdminClient } from "./supabase-admin.ts";
 
 type ListKey = "grocery" | "todo";
 
@@ -152,7 +152,7 @@ export default async function(req: Request): Promise<Response> {
     const payload = await loadDashboardPayload(requestedDate);
     const deviceToken = Deno.env.get("DASHBOARD_TOGGLE_TOKEN");
     if (deviceToken && req.headers.get("x-dashboard-toggle-token") === deviceToken) {
-      const url = new URL(`${requiredEnv("INSFORGE_BASE_URL")}/functions/kindle-dashboard-widgets`);
+      const url = new URL(`${requiredEnv("SUPABASE_URL")}/functions/v1/kindle-dashboard-widgets`);
       url.searchParams.set("date", requestedDate);
       const response = await fetch(url, { headers: { "x-dashboard-toggle-token": deviceToken }, signal: AbortSignal.timeout(40000) });
       if (!response.ok) throw new Error("Private widgets are temporarily unavailable");
@@ -169,10 +169,7 @@ export default async function(req: Request): Promise<Response> {
 }
 
 async function loadDashboardPayload(today = dashboardLocalDate()): Promise<DashboardPayload> {
-  const admin = createAdminClient({
-    baseUrl: requiredEnv("INSFORGE_BASE_URL"),
-    apiKey: requiredEnv("INSFORGE_API_KEY")
-  });
+  const admin = createAdminClient();
 
   const baseStarted = timeMs();
   const [

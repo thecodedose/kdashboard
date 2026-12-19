@@ -1,4 +1,4 @@
-import { createAdminClient } from "npm:@insforge/sdk";
+import { createAdminClient } from "./supabase-admin.ts";
 
 type ListKey = "grocery" | "todo";
 
@@ -99,9 +99,10 @@ export default function(req: Request): Response {
           lastVersion = version;
           controller.enqueue(encoder.encode(`event: planner\n`));
           controller.enqueue(encoder.encode(`data: ${version}\n\n`));
-        } catch (error) {
+        } catch {
+          if (closed) return;
           controller.enqueue(encoder.encode(`event: planner-error\n`));
-          controller.enqueue(encoder.encode(`data: ${escapeHtml(errorMessage(error))}\n\n`));
+          controller.enqueue(encoder.encode(`data: Refresh unavailable\n\n`));
         }
       }
 
@@ -134,10 +135,7 @@ export default function(req: Request): Response {
 
 async function loadDashboardData(): Promise<DashboardData> {
   const started = timeMs();
-  const admin = createAdminClient({
-    baseUrl: requiredEnv("INSFORGE_BASE_URL"),
-    apiKey: requiredEnv("INSFORGE_API_KEY")
-  });
+  const admin = createAdminClient();
   const today = dashboardLocalDate();
 
   const baseStarted = timeMs();
@@ -267,10 +265,6 @@ function requiredEnv(key: string): string {
   return value;
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function timeMs(): number {
   return performance.now();
 }
@@ -281,15 +275,6 @@ function elapsedMs(started: number): number {
 
 function logTiming(label: string, timing: Record<string, number>): void {
   console.log(`${label} timing ${JSON.stringify(timing)}`);
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 

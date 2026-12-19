@@ -1,4 +1,4 @@
-import { createAdminClient } from "npm:@insforge/sdk@1.5.2";
+import { createAdminClient } from "./supabase-admin.ts";
 
 const SOURCE = "google_health";
 const SCOPES = [
@@ -78,10 +78,7 @@ export default async function(req: Request): Promise<Response> {
       };
     });
 
-    const admin = createAdminClient({
-      baseUrl: requiredEnv("INSFORGE_BASE_URL"),
-      apiKey: requiredEnv("INSFORGE_API_KEY")
-    });
+    const admin = createAdminClient();
     // Atomic conflict handling also makes retries/overlapping scheduled calls
     // safe. Each provider owns a separate row under (date, source).
     const { error } = await admin.database.from("health_daily_summaries")

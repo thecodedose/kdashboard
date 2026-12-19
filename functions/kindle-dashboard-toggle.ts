@@ -1,4 +1,4 @@
-import { createAdminClient } from "npm:@insforge/sdk";
+import { createAdminClient } from "./supabase-admin.ts";
 
 type ToggleRequest = {
   id?: string;
@@ -26,10 +26,7 @@ export default async function(req: Request): Promise<Response> {
     if (!id) return jsonResponse({ ok: false, error: "Missing item id" }, 400);
     if (typeof body.done !== "boolean") return jsonResponse({ ok: false, error: "Missing done boolean" }, 400);
 
-    const admin = createAdminClient({
-      baseUrl: requiredEnv("INSFORGE_BASE_URL"),
-      apiKey: requiredEnv("INSFORGE_API_KEY")
-    });
+    const admin = createAdminClient();
 
     const { error } = await admin.database
       .from("planner_items")

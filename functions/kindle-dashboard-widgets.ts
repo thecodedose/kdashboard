@@ -1,4 +1,4 @@
-import { createAdminClient } from "npm:@insforge/sdk@1.5.2";
+import { createAdminClient } from "./supabase-admin.ts";
 
 // Private data is requested only by a device with its existing toggle token.
 // Neither notes nor calendar events are added to anonymous dashboard responses.
@@ -7,7 +7,7 @@ export default async function(req: Request): Promise<Response> {
   const token = Deno.env.get("DASHBOARD_TOGGLE_TOKEN");
   if (!token || req.headers.get("x-dashboard-toggle-token") !== token) return json({ ok: false, error: "Unauthorized" }, 401);
   if (!["GET", "PUT"].includes(req.method)) return json({ ok: false, error: "Method not allowed" }, 405);
-  const admin = createAdminClient({ baseUrl: required("INSFORGE_BASE_URL"), apiKey: required("INSFORGE_API_KEY") });
+  const admin = createAdminClient();
   try {
     if (req.method === "PUT") {
       let body;

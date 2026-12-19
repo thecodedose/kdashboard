@@ -1,0 +1,37 @@
+project_id = "kindle-dashboard"
+
+# The Kindle and Telegram use per-route credentials checked by the handlers.
+# Only the information page and webhook health check are public.
+
+[functions.google-health-sync]
+verify_jwt = false
+
+[functions.health-sync]
+verify_jwt = false
+
+[functions.kindle-dashboard-data]
+verify_jwt = false
+
+[functions.kindle-dashboard-events]
+verify_jwt = false
+
+[functions.kindle-dashboard-info]
+verify_jwt = false
+
+[functions.kindle-dashboard-music]
+verify_jwt = false
+
+[functions.kindle-dashboard-orders]
+verify_jwt = false
+
+[functions.kindle-dashboard-toggle]
+verify_jwt = false
+
+[functions.kindle-dashboard-version]
+verify_jwt = false
+
+[functions.kindle-dashboard-widgets]
+verify_jwt = false
+
+[functions.telegram-webhook]
+verify_jwt = false

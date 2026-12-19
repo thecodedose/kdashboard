@@ -3,7 +3,7 @@
 The preferred Kindle surface is now a native C++ app launched by KUAL or upstart. It fetches read-only JSON from:
 
 ```text
-https://your-project.insforge.app/functions/kindle-dashboard-data
+https://your-project.supabase.co/functions/v1/kindle-dashboard-data
 ```
 
 The deployed dashboard endpoints require `DASHBOARD_READ_TOKEN`; the native
@@ -57,10 +57,12 @@ Copy `kindle/native/build/kindle-dashboard-kual.tar.gz` to the Kindle and extrac
 tar -C /mnt/us/extensions -xzf kindle-dashboard-kual.tar.gz
 ```
 
-If the Kindle is mounted on this Mac at `/Volumes/Kindle`, install directly with:
+For an existing installation on a Kindle mounted at `/Volumes/Kindle`, run the
+installer below. It preserves the current config. On a new device, first export
+the three URLs and both device tokens from the [setup guide](../docs/INSTALL_FOR_USERS.md).
 
 ```sh
-DASHBOARD_DATA_URL=https://your-project.insforge.app/functions/kindle-dashboard-data DASHBOARD_READ_TOKEN=<read-token> npm run native:install
+npm run native:install
 ```
 
 KUAL menu actions:

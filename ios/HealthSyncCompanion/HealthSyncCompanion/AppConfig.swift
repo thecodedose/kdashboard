@@ -5,9 +5,9 @@ enum AppConfig {
 
     static var healthSyncURL: URL {
         get throws {
-            let raw = try requiredInfoValue("INSFORGE_HEALTH_SYNC_URL")
+            let raw = try requiredInfoValue("SUPABASE_HEALTH_SYNC_URL")
             guard let url = URL(string: raw), url.scheme == "https" else {
-                throw AppConfigError.invalid("INSFORGE_HEALTH_SYNC_URL")
+                throw AppConfigError.invalid("SUPABASE_HEALTH_SYNC_URL")
             }
             return url
         }

@@ -11,7 +11,7 @@ DROP TRIGGER IF EXISTS health_targets_updated_at ON health_targets;
 CREATE TRIGGER health_targets_updated_at
   BEFORE UPDATE ON health_targets
   FOR EACH ROW
-  EXECUTE FUNCTION system.update_updated_at();
+  EXECUTE FUNCTION public.kindle_updated_at();
 
 INSERT INTO health_targets (metric, label, target_value, unit)
 VALUES
@@ -21,3 +21,7 @@ ON CONFLICT (metric) DO UPDATE
 SET label = EXCLUDED.label,
     target_value = EXCLUDED.target_value,
     unit = EXCLUDED.unit;
+
+ALTER TABLE public.health_targets ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.health_targets FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.health_targets TO service_role;

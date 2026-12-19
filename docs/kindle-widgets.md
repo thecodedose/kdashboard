@@ -62,7 +62,7 @@ The existing Calendar API connection and explicit Calendar page remain available
 ## Update the quick note
 
 The singleton is `public.dashboard_notes`, with `id='quick_note'`. An authorized assistant or admin tool can
-update its `text` through your own InsForge admin connection. For example:
+update its `text` through your own Supabase admin connection. For example:
 
 ```sql
 UPDATE public.dashboard_notes

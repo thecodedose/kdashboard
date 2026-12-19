@@ -1,4 +1,4 @@
-import { createAdminClient } from "npm:@insforge/sdk";
+import { createAdminClient } from "./supabase-admin.ts";
 
 type ListKey = "grocery" | "workout" | "meal" | "todo";
 
@@ -105,10 +105,7 @@ export default async function(req: Request): Promise<Response> {
     return jsonResponse({ ok: true, ignored: true, reason: "unparsed" });
   }
 
-  const admin = createAdminClient({
-    baseUrl: requiredEnv("INSFORGE_BASE_URL"),
-    apiKey: requiredEnv("INSFORGE_API_KEY")
-  });
+  const admin = createAdminClient();
 
   const applyStarted = timeMs();
   const summary = await applyTelegramAction(admin, action);
@@ -477,9 +474,12 @@ async function sendTelegramMessage(chatId: string, text: string): Promise<void> 
 }
 
 function sendTelegramMessageInBackground(chatId: string, text: string): void {
-  sendTelegramMessage(chatId, text).catch((error) => {
+  const reply = sendTelegramMessage(chatId, text).catch(() => {
     console.error("telegram-webhook reply_error");
   });
+  // Keep the reply alive after the webhook response is returned.
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil(task: Promise<void>): void } }).EdgeRuntime;
+  runtime?.waitUntil(reply);
 }
 
 function corsHeaders(): HeadersInit {
